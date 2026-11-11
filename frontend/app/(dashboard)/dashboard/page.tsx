@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { ApiError, apiFetch } from "@/lib/api";
 import { formatCurrency, formatDate, formatDateTime } from "@/lib/format";
+import { readOficinaActiva } from "@/lib/oficina-activa";
 import { readSession, type SessionUser } from "@/lib/session";
 
 type Credito = {
@@ -218,6 +219,9 @@ function SuperAdminHome({
     ["alta", "critica", "crítica"].includes(x.prioridad.toLowerCase()),
   );
   const officeCards = summary?.oficinas_resumen ?? [];
+  const oficinaActiva = readOficinaActiva();
+  const scope =
+    (oficinaActiva && officeCards.find((x) => x.id === oficinaActiva)?.nombre) || "global";
   const maxOffice = Math.max(...officeCards.map((x) => x.creditos_mes), 1);
   const maxAdvisor = Math.max(...(summary?.productividad_asesoras.map((x) => x.creditos) ?? [1]));
   const approvalRate = k?.tasa_aprobacion ?? 0;
@@ -267,24 +271,24 @@ function SuperAdminHome({
 
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <Metric
-          label="Créditos del mes global"
+          label={`Créditos del mes ${scope}`}
           value={k?.creditos_mes ?? 0}
           note={`${k?.creditos_total ?? 0} históricos`}
         />
         <Metric
-          label="Aprobados del mes global"
+          label={`Aprobados del mes ${scope}`}
           value={k?.creditos_aprobados_mes ?? 0}
-          note={`${approvalRate}% aprobación global`}
+          note={`${approvalRate}% aprobación ${scope}`}
           tone={approvalRate >= 50 ? "teal" : "amber"}
         />
         <Metric
-          label="Monto solicitado global"
+          label={`Monto solicitado ${scope}`}
           value={formatCurrency(creditSummary?.solicitado)}
           note={`${formatCurrency(creditSummary?.aprobado)} aprobado`}
           tone="teal"
         />
         <Metric
-          label="Pendientes críticos global"
+          label={`Pendientes críticos ${scope}`}
           value={overdue.length + frictionCredits.length + criticalNotifications.length}
           note="Vencidos, devueltos y alertas"
           tone="rose"

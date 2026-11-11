@@ -10,6 +10,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import Date, Integer, String, case, cast, func, or_, text
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.alcance import oficina_alcance
 from app.db.models.cooperativa import Cooperativa, CooperativaRefinanciacionRegla
 from app.db.models.credito import Credito
 from app.db.models.historial_credito import HistorialCredito
@@ -116,8 +117,9 @@ def listar_refinanciaciones(
     limit: int = 15,
 ) -> list[Refinanciacion]:
     query = db.query(Refinanciacion).join(Credito)
-    if usuario and usuario.rol != "administrador":
-        query = query.filter(Credito.oficina_id == usuario.oficina_id)
+    alcance = oficina_alcance(usuario)
+    if alcance is not None:
+        query = query.filter(Credito.oficina_id == alcance)
     if credito_id is not None:
         query = query.filter(Refinanciacion.credito_id == credito_id)
     return query.order_by(Refinanciacion.created_at.desc()).offset(skip).limit(limit).all()
@@ -310,8 +312,9 @@ def listar_creditos_elegibles(
         .join(Pensionado, Pensionado.id == Credito.pensionado_id)
         .order_by(Credito.fecha_desembolso.asc())
     )
-    if usuario_actual and usuario_actual.rol != "administrador":
-        creditos_query = creditos_query.filter(Credito.oficina_id == usuario_actual.oficina_id)
+    alcance = oficina_alcance(usuario_actual)
+    if alcance is not None:
+        creditos_query = creditos_query.filter(Credito.oficina_id == alcance)
 
     elegibles = []
     ahora = datetime.now(timezone.utc)
@@ -658,10 +661,9 @@ def listar_creditos_elegibles_paginados(
         )
     )
 
-    if usuario_actual and usuario_actual.rol != "administrador":
-        query = query.filter(Credito.oficina_id == usuario_actual.oficina_id)
-    elif oficina_id is not None:
-        query = query.filter(Credito.oficina_id == oficina_id)
+    alcance = oficina_alcance(usuario_actual, oficina_id)
+    if alcance is not None:
+        query = query.filter(Credito.oficina_id == alcance)
     if cooperativa_id is not None:
         query = query.filter(Credito.cooperativa_id == cooperativa_id)
     if monto_min is not None:
@@ -831,8 +833,9 @@ def _query_oportunidades_credito_nuevo(
         )
     )
 
-    if usuario_actual and usuario_actual.rol != "administrador":
-        query = query.filter(Pensionado.oficina_id == usuario_actual.oficina_id)
+    alcance = oficina_alcance(usuario_actual)
+    if alcance is not None:
+        query = query.filter(Pensionado.oficina_id == alcance)
 
     if term:
         like_term = f"%{term}%"

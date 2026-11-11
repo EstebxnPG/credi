@@ -4,6 +4,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.alcance import oficina_alcance
 from app.db.models.oficina import Oficina
 from app.db.models.pensionado import Pensionado
 from app.db.models.seguimiento import Seguimiento, SeguimientoSolucion
@@ -281,10 +282,9 @@ def _seguimientos_query(
             Pensionado.is_active == True  # noqa: E712
         )
 
-    if usuario_actual.rol != "administrador":
-        query = query.filter(Seguimiento.oficina_id == usuario_actual.oficina_id)
-    elif oficina_id is not None:
-        query = query.filter(Seguimiento.oficina_id == oficina_id)
+    alcance = oficina_alcance(usuario_actual, oficina_id)
+    if alcance is not None:
+        query = query.filter(Seguimiento.oficina_id == alcance)
 
     if pensionado_id is not None:
         query = query.filter(Seguimiento.pensionado_id == pensionado_id)

@@ -31,11 +31,31 @@ test.describe("admin", () => {
   test("ve notificaciones de varias oficinas y puede marcarlas leidas", async ({ page }) => {
     await page.goto("/notificaciones");
     await expect(page.getByRole("heading", { name: "Alertas y notificaciones" })).toBeVisible();
-    await expect(page.getByText("E2E oficina principal")).toBeVisible();
-    await expect(page.getByText("E2E oficina dos")).toBeVisible();
+    const main = page.getByRole("main");
+    await expect(main.getByText("E2E oficina principal").first()).toBeVisible();
+    await expect(main.getByText("E2E oficina dos").first()).toBeVisible();
 
     await page.getByRole("button", { name: /Marcar todas como le.*das/i }).click();
     await expect(page.getByText("[object Object]")).toHaveCount(0);
+    await expectNoClientErrors(page);
+  });
+
+  test("selector de oficina del navbar filtra lo que ve el administrador", async ({ page }) => {
+    await page.goto("/notificaciones");
+    const main = page.getByRole("main");
+    const selector = page.getByLabel("Oficina que estás viendo");
+    await expect(selector).toHaveValue("");
+    await expect(main.getByText("E2E oficina dos").first()).toBeVisible();
+
+    await selector.selectOption({ label: "E2E oficina principal" });
+    await expect(page.getByRole("heading", { name: "Alertas y notificaciones" })).toBeVisible();
+    await expect(selector).toHaveValue(/\d+/);
+    await expect(main.getByText("E2E oficina principal").first()).toBeVisible();
+    await expect(main.getByText("E2E oficina dos")).toHaveCount(0);
+
+    await selector.selectOption({ label: "Todas las oficinas" });
+    await expect(selector).toHaveValue("");
+    await expect(main.getByText("E2E oficina dos").first()).toBeVisible();
     await expectNoClientErrors(page);
   });
 

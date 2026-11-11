@@ -6,7 +6,30 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { apiFetch } from "@/lib/api";
 import { navItems, navSections } from "@/lib/navigation";
+import { readOficinaActiva, writeOficinaActiva } from "@/lib/oficina-activa";
 import { clearSession, readSession } from "@/lib/session";
+
+type Oficina = {
+  id: number;
+  nombre: string;
+  color?: string;
+};
+
+const officeDotClasses: Record<string, string> = {
+  blue: "bg-blue-600",
+  red: "bg-red-600",
+  teal: "bg-teal-600",
+  amber: "bg-amber-500",
+  stone: "bg-stone-500",
+};
+
+const officeBoxClasses: Record<string, string> = {
+  blue: "border-blue-700/30 bg-blue-50",
+  red: "border-red-500/30 bg-red-50",
+  teal: "border-teal-700/30 bg-teal-50",
+  amber: "border-amber-700/30 bg-amber-50",
+  stone: "border-stone-800/20 bg-stone-100",
+};
 
 type Notificacion = {
   id: number;
@@ -35,6 +58,44 @@ export function AppShell({
   const [bellOpen, setBellOpen] = useState(false);
   const [toast, setToast] = useState<Notificacion | null>(null);
   const knownIds = useRef<Set<number> | null>(null);
+  const isAdmin = session?.rol === "administrador";
+  const [oficinas, setOficinas] = useState<Oficina[]>([]);
+  const [oficinaActiva, setOficinaActiva] = useState<number | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setOficinaActiva(isAdmin ? readOficinaActiva() : null);
+
+    apiFetch<Oficina[]>("/api/v1/oficinas/")
+      .then((data) => {
+        if (cancelled) return;
+        setOficinas(data);
+        // Si la oficina guardada ya no existe o se desactivó, volver a "Todas".
+        const guardada = readOficinaActiva();
+        if (isAdmin && guardada && !data.some((oficina) => oficina.id === guardada)) {
+          writeOficinaActiva(null);
+          window.location.reload();
+        }
+      })
+      .catch(() => {
+        // Sin la lista de oficinas el navbar muestra solo el rol.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin]);
+
+  function cambiarOficina(value: string) {
+    const nueva = value ? Number(value) : null;
+    if (nueva === oficinaActiva) return;
+    writeOficinaActiva(nueva);
+    // Recargar para que todas las pantallas consulten con la nueva oficina.
+    window.location.reload();
+  }
+
+  const oficinaPropia = oficinas.find((oficina) => oficina.id === session?.oficinaId);
+  const oficinaSeleccionada = oficinas.find((oficina) => oficina.id === oficinaActiva);
 
   const loadNotifications = useCallback(async () => {
     try {
@@ -105,7 +166,7 @@ export function AppShell({
       return true;
     }
 
-    return session?.rol === "administrador";
+    return isAdmin;
   });
 
   return (
@@ -211,10 +272,54 @@ export function AppShell({
                     {session?.nombre ?? "Sin usuario"}
                   </p>
                 </div>
-                <div className="hidden rounded-md border border-stone-800/10 bg-white px-2.5 py-1 text-xs text-stone-600 sm:block">
-                  {session?.rol ?? "sin rol"}
-                  {session?.oficinaId ? ` - Oficina ${session.oficinaId}` : ""}
-                </div>
+                {isAdmin ? (
+                  <label
+                    title="Elige qué oficina ver en todo el sistema"
+                    className={[
+                      "flex items-center gap-2 rounded-md border px-2.5 py-1",
+                      oficinaSeleccionada
+                        ? officeBoxClasses[oficinaSeleccionada.color ?? "stone"] ?? officeBoxClasses.stone
+                        : "border-stone-800/10 bg-white",
+                    ].join(" ")}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={[
+                        "h-2 w-2 shrink-0 rounded-full",
+                        oficinaSeleccionada
+                          ? officeDotClasses[oficinaSeleccionada.color ?? "stone"] ?? officeDotClasses.stone
+                          : "bg-stone-300",
+                      ].join(" ")}
+                    />
+                    <span>
+                      <span className="block text-[10px] uppercase tracking-[0.16em] text-stone-500">
+                        Administrador · Viendo
+                      </span>
+                      <select
+                        aria-label="Oficina que estás viendo"
+                        value={oficinaActiva ?? ""}
+                        onChange={(event) => cambiarOficina(event.target.value)}
+                        className="max-w-[170px] cursor-pointer truncate bg-transparent text-xs font-semibold text-stone-900 outline-none sm:max-w-[220px]"
+                      >
+                        <option value="">Todas las oficinas</option>
+                        {oficinas.map((oficina) => (
+                          <option key={oficina.id} value={oficina.id}>
+                            {oficina.nombre}
+                          </option>
+                        ))}
+                      </select>
+                    </span>
+                  </label>
+                ) : (
+                  <div className="hidden rounded-md border border-stone-800/10 bg-white px-2.5 py-1 text-xs text-stone-600 sm:block">
+                    {session?.rol ?? "sin rol"}
+                    {oficinaPropia
+                      ? ` · ${oficinaPropia.nombre}`
+                      : session?.oficinaId
+                        ? ` · Oficina ${session.oficinaId}`
+                        : ""}
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={() => {

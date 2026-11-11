@@ -3,6 +3,7 @@ from datetime import date
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 from fastapi.encoders import jsonable_encoder
+from app.core.alcance import oficina_alcance
 from app.db.repositories.pensionado_repo import PensionadoRepository
 from app.schemas.pensionado import PensionadoCreate, PensionadoUpdate
 from app.db.models.usuario import Usuario
@@ -109,7 +110,7 @@ class PensionadoService:
         fecha_desde: date | None = None,
         fecha_hasta: date | None = None,
     ):
-        oficina_id = oficina_id if usuario.rol == "administrador" else usuario.oficina_id
+        oficina_id = oficina_alcance(usuario, oficina_id)
         return self.repo.get_all(
             skip=skip,
             limit=limit,
@@ -131,7 +132,7 @@ class PensionadoService:
         fecha_desde: date | None = None,
         fecha_hasta: date | None = None,
     ) -> int:
-        oficina_id = oficina_id if usuario.rol == "administrador" else usuario.oficina_id
+        oficina_id = oficina_alcance(usuario, oficina_id)
         return self.repo.count_all(
             solo_activos=solo_activos,
             oficina_id=oficina_id,

@@ -7,6 +7,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.alcance import oficina_alcance
 from app.db.models.credito import Credito
 from app.db.models.usuario import Usuario
 
@@ -106,10 +107,9 @@ def exportar_creditos(
         )
         .filter(Credito.is_active == True)  # noqa: E712
     )
-    if usuario.rol != "administrador":
-        query = query.filter(Credito.oficina_id == usuario.oficina_id)
-    elif oficina_id:
-        query = query.filter(Credito.oficina_id == oficina_id)
+    alcance = oficina_alcance(usuario, oficina_id or None)
+    if alcance is not None:
+        query = query.filter(Credito.oficina_id == alcance)
     if desde:
         query = query.filter(Credito.fecha_registro >= desde)
     if hasta:

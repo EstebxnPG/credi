@@ -4,6 +4,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
+from app.core.alcance import es_administrador, oficina_alcance
 from app.db.models.credito import Credito
 from app.db.models.notificacion import Notificacion, NotificacionLectura
 from app.db.models.pendiente_credito import PendienteCredito
@@ -420,10 +421,16 @@ def sincronizar_y_commit(db: Session) -> None:
     db.commit()
 
 
-def _alcance(query, usuario: Usuario):
-    if usuario.rol == "administrador":
+def _alcance(query, usuario: Usuario, oficina_id: int | None = None, listado: bool = True):
+    # listado=False: acceso a una notificación puntual. No aplica el selector de
+    # oficina del administrador; la asesora sigue limitada a su oficina.
+    if listado:
+        alcance = oficina_alcance(usuario, oficina_id)
+    else:
+        alcance = None if es_administrador(usuario) else usuario.oficina_id
+    if alcance is None:
         return query
-    return query.filter(Notificacion.oficina_id == usuario.oficina_id)
+    return query.filter(Notificacion.oficina_id == alcance)
 
 
 def _visibles_ahora(query, ahora: datetime):
@@ -461,9 +468,7 @@ def listar(
     incluir_resueltas=False,
 ):
     ahora = _ahora()
-    q = _alcance(db.query(Notificacion), usuario)
-    if usuario.rol == "administrador" and oficina_id:
-        q = q.filter(Notificacion.oficina_id == oficina_id)
+    q = _alcance(db.query(Notificacion), usuario, oficina_id or None)
     if estado:
         q = q.filter(Notificacion.estado == estado)
     elif not incluir_resueltas:
@@ -507,7 +512,7 @@ def listar(
 
 
 def _get(db: Session, usuario: Usuario, item_id: int) -> Notificacion:
-    item = _alcance(db.query(Notificacion), usuario).filter(Notificacion.id == item_id).first()
+    item = _alcance(db.query(Notificacion), usuario, listado=False).filter(Notificacion.id == item_id).first()
     if not item:
         raise HTTPException(status_code=404, detail="Notificación no encontrada")
     return item

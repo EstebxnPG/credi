@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 
 import { ApiError, apiDownload, apiFetch, apiFetchWithMeta } from "@/lib/api";
 import { formatCurrency, formatDate, formatDateTime } from "@/lib/format";
+import { readOficinaActiva } from "@/lib/oficina-activa";
+import { readSession } from "@/lib/session";
 
 type ReportKey =
   | "creditos"
@@ -189,7 +191,11 @@ export default function ReportesPage() {
   const [query, setQuery] = useState("");
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
-  const [oficinaId, setOficinaId] = useState("");
+  // Arranca con la oficina elegida en el navbar (solo aplica al administrador).
+  const [oficinaId, setOficinaId] = useState(() => {
+    const activa = readSession()?.rol === "administrador" ? readOficinaActiva() : null;
+    return activa ? String(activa) : "";
+  });
   const [estadoComercial, setEstadoComercial] = useState("");
   const [pageByReport, setPageByReport] = useState<Record<ReportKey, number>>(emptyPageState);
   const [pageInput, setPageInput] = useState("1");

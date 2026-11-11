@@ -2,6 +2,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import Date, String, case, cast, func, or_
 from sqlalchemy.orm import Session
 
+from app.core.alcance import oficina_alcance
 from app.db.models.cooperativa import Cooperativa
 from app.db.models.credito import Credito
 from app.db.models.documento import Documento
@@ -31,6 +32,10 @@ def _base_creditos_query(db: Session, usuario_actual: Usuario):
     query = db.query(Credito).filter(Credito.is_active == True)  # noqa: E712
     if usuario_actual.rol == "asesora":
         query = query.filter(Credito.asesor_id == usuario_actual.id)
+    else:
+        alcance = oficina_alcance(usuario_actual)
+        if alcance is not None:
+            query = query.filter(Credito.oficina_id == alcance)
     return query
 
 
@@ -49,8 +54,9 @@ def _esta_en_proximos_30_dias(fecha_nacimiento: date | None, hoy: date) -> bool:
 
 def _resumen_oficinas_dashboard(db: Session, usuario_actual: Usuario, inicio_mes: datetime) -> list[dict]:
     oficinas_query = db.query(Oficina)
-    if usuario_actual.rol != "administrador":
-        oficinas_query = oficinas_query.filter(Oficina.id == usuario_actual.oficina_id)
+    alcance = oficina_alcance(usuario_actual)
+    if alcance is not None:
+        oficinas_query = oficinas_query.filter(Oficina.id == alcance)
 
     oficinas = oficinas_query.order_by(Oficina.nombre).all()
     oficina_ids = [oficina.id for oficina in oficinas]
@@ -187,8 +193,9 @@ def _cumpleanos_hoy_dashboard(db: Session, usuario_actual: Usuario, hoy: date) -
         )
         .order_by(Pensionado.nombre, Pensionado.apellidos, Pensionado.id)
     )
-    if usuario_actual.rol != "administrador":
-        query = query.filter(Pensionado.oficina_id == usuario_actual.oficina_id)
+    alcance = oficina_alcance(usuario_actual)
+    if alcance is not None:
+        query = query.filter(Pensionado.oficina_id == alcance)
 
     return [
         {
@@ -273,8 +280,9 @@ def obtener_resumen_reportes(db: Session, usuario_actual: Usuario) -> dict:
     tasas_cooperativa.sort(key=lambda item: item["tasa_aprobacion"], reverse=True)
 
     pensionados_query = db.query(Pensionado).filter(Pensionado.is_active == True)  # noqa: E712
-    if usuario_actual.rol != "administrador":
-        pensionados_query = pensionados_query.filter(Pensionado.oficina_id == usuario_actual.oficina_id)
+    alcance = oficina_alcance(usuario_actual)
+    if alcance is not None:
+        pensionados_query = pensionados_query.filter(Pensionado.oficina_id == alcance)
 
     inicio_key = hoy.month * 100 + hoy.day
     fin = hoy + timedelta(days=30)
@@ -317,6 +325,12 @@ def obtener_resumen_reportes(db: Session, usuario_actual: Usuario) -> dict:
             refinanciaciones_query
             .join(Credito, Credito.id == Refinanciacion.credito_id)
             .filter(Credito.asesor_id == usuario_actual.id)
+        )
+    elif (alcance_refi := oficina_alcance(usuario_actual)) is not None:
+        refinanciaciones_query = (
+            refinanciaciones_query
+            .join(Credito, Credito.id == Refinanciacion.credito_id)
+            .filter(Credito.oficina_id == alcance_refi)
         )
 
     refinanciaciones = refinanciaciones_query.count()
@@ -363,8 +377,9 @@ def obtener_resumen_creditos_reporte(
 ) -> dict:
     query = db.query(Credito).filter(Credito.is_active == True)  # noqa: E712
 
-    if usuario_actual.rol != "administrador":
-        query = query.filter(Credito.oficina_id == usuario_actual.oficina_id)
+    alcance = oficina_alcance(usuario_actual, oficina_id)
+    if alcance is not None:
+        query = query.filter(Credito.oficina_id == alcance)
     if oficina_id is not None:
         query = query.filter(Credito.oficina_id == oficina_id)
     if fecha_desde is not None:
@@ -436,9 +451,10 @@ def obtener_metricas_reporte(
     return {}
 
 
-def _scope_oficina(query, model, usuario_actual: Usuario):
-    if usuario_actual.rol != "administrador":
-        return query.filter(model.oficina_id == usuario_actual.oficina_id)
+def _scope_oficina(query, model, usuario_actual: Usuario, oficina_id: int | None = None):
+    alcance = oficina_alcance(usuario_actual, oficina_id)
+    if alcance is not None:
+        return query.filter(model.oficina_id == alcance)
     return query
 
 
@@ -451,7 +467,7 @@ def _date_filter(query, column, desde: date | None, hasta: date | None):
 
 
 def _metricas_pensionados(db, usuario_actual, oficina_id, desde, hasta, texto):
-    query = _scope_oficina(db.query(Pensionado).filter(Pensionado.is_active == True), Pensionado, usuario_actual)  # noqa: E712
+    query = _scope_oficina(db.query(Pensionado).filter(Pensionado.is_active == True), Pensionado, usuario_actual, oficina_id)  # noqa: E712
     if oficina_id is not None:
         query = query.filter(Pensionado.oficina_id == oficina_id)
     query = _date_filter(query, Pensionado.created_at, desde, hasta)
@@ -465,7 +481,7 @@ def _metricas_pensionados(db, usuario_actual, oficina_id, desde, hasta, texto):
 
 
 def _metricas_seguimientos(db, usuario_actual, oficina_id, desde, hasta, texto):
-    query = _scope_oficina(db.query(Seguimiento).filter(Seguimiento.is_active == True), Seguimiento, usuario_actual)  # noqa: E712
+    query = _scope_oficina(db.query(Seguimiento).filter(Seguimiento.is_active == True), Seguimiento, usuario_actual, oficina_id)  # noqa: E712
     if oficina_id is not None:
         query = query.filter(Seguimiento.oficina_id == oficina_id)
     query = _date_filter(query, Seguimiento.created_at, desde, hasta)
@@ -478,8 +494,9 @@ def _metricas_seguimientos(db, usuario_actual, oficina_id, desde, hasta, texto):
 
 def _metricas_documentos(db, usuario_actual, oficina_id, desde, hasta, texto):
     query = db.query(Documento).join(Credito, Credito.id == Documento.credito_id).filter(Documento.is_active == True)  # noqa: E712
-    if usuario_actual.rol != "administrador":
-        query = query.filter(Credito.oficina_id == usuario_actual.oficina_id)
+    alcance = oficina_alcance(usuario_actual, oficina_id)
+    if alcance is not None:
+        query = query.filter(Credito.oficina_id == alcance)
     if oficina_id is not None:
         query = query.filter(Credito.oficina_id == oficina_id)
     query = _date_filter(query, Documento.created_at, desde, hasta)
@@ -492,8 +509,9 @@ def _metricas_documentos(db, usuario_actual, oficina_id, desde, hasta, texto):
 
 def _metricas_pendientes(db, usuario_actual, oficina_id, desde, hasta, texto):
     query = db.query(PendienteCredito).join(Credito, Credito.id == PendienteCredito.credito_id)
-    if usuario_actual.rol != "administrador":
-        query = query.filter(Credito.oficina_id == usuario_actual.oficina_id)
+    alcance = oficina_alcance(usuario_actual, oficina_id)
+    if alcance is not None:
+        query = query.filter(Credito.oficina_id == alcance)
     if oficina_id is not None:
         query = query.filter(Credito.oficina_id == oficina_id)
     query = _date_filter(query, PendienteCredito.created_at, desde, hasta)
@@ -506,8 +524,9 @@ def _metricas_pendientes(db, usuario_actual, oficina_id, desde, hasta, texto):
 
 def _metricas_oficinas(db, usuario_actual, oficina_id):
     query = db.query(Oficina).filter(Oficina.is_active == True)  # noqa: E712
-    if usuario_actual.rol != "administrador":
-        query = query.filter(Oficina.id == usuario_actual.oficina_id)
+    alcance = oficina_alcance(usuario_actual, oficina_id)
+    if alcance is not None:
+        query = query.filter(Oficina.id == alcance)
     if oficina_id is not None:
         query = query.filter(Oficina.id == oficina_id)
     ids = [item.id for item in query.all()]
@@ -552,8 +571,9 @@ def _metricas_refinanciaciones(db, usuario_actual, oficina_id, desde, hasta, tex
 
 def _metricas_asesoras(db, usuario_actual, oficina_id, texto):
     query = db.query(Usuario).filter(Usuario.is_active == True, Usuario.rol.in_(["asesora", "administrador"]))  # noqa: E712
-    if usuario_actual.rol != "administrador":
-        query = query.filter(Usuario.oficina_id == usuario_actual.oficina_id)
+    alcance = oficina_alcance(usuario_actual, oficina_id)
+    if alcance is not None:
+        query = query.filter(Usuario.oficina_id == alcance)
     if oficina_id is not None:
         query = query.filter(Usuario.oficina_id == oficina_id)
     if texto:

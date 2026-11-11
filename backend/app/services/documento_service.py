@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import String, cast, or_
 from sqlalchemy.orm import Session
 
+from app.core.alcance import oficina_alcance
 from app.db.models.credito import Credito
 from app.db.models.documento import Documento
 from app.db.models.pensionado import Pensionado
@@ -229,10 +230,9 @@ def _documentos_query(
     texto: str | None = None,
 ):
     query = db.query(Documento).join(Documento.credito)
-    if usuario_actual.rol != "administrador":
-        query = query.filter(Credito.oficina_id == usuario_actual.oficina_id)
-    elif oficina_id is not None:
-        query = query.filter(Credito.oficina_id == oficina_id)
+    alcance = oficina_alcance(usuario_actual, oficina_id)
+    if alcance is not None:
+        query = query.filter(Credito.oficina_id == alcance)
     if credito_id is not None:
         query = query.filter(Documento.credito_id == credito_id)
     if solo_activos:

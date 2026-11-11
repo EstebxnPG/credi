@@ -10,6 +10,7 @@ from sqlalchemy import Date, String, cast, func, or_, text
 from sqlalchemy.orm import Session
 from sqlalchemy.orm import joinedload
 
+from app.core.alcance import oficina_alcance
 from app.db.models.cooperativa import Cooperativa, CooperativaRefinanciacionRegla
 from app.db.models.credito import Credito
 from app.db.models.historial_credito import HistorialCredito
@@ -615,8 +616,10 @@ def listar_creditos(
         if usuario_actual and usuario_actual.rol != "administrador":
             if not _pensionado_vinculado_a_oficina(db, pensionado_id, usuario_actual.oficina_id):
                 query = query.filter(Credito.oficina_id == usuario_actual.oficina_id)
-    elif usuario_actual and usuario_actual.rol != "administrador":
-        query = query.filter(Credito.oficina_id == usuario_actual.oficina_id)
+    elif usuario_actual is not None:
+        alcance = oficina_alcance(usuario_actual, oficina_id)
+        if alcance is not None:
+            query = query.filter(Credito.oficina_id == alcance)
     if asesor_id is not None:
         query = query.filter(Credito.asesor_id == asesor_id)
     if oficina_id is not None:
@@ -700,8 +703,10 @@ def contar_creditos(
         if usuario_actual and usuario_actual.rol != "administrador":
             if not _pensionado_vinculado_a_oficina(db, pensionado_id, usuario_actual.oficina_id):
                 query = query.filter(Credito.oficina_id == usuario_actual.oficina_id)
-    elif usuario_actual and usuario_actual.rol != "administrador":
-        query = query.filter(Credito.oficina_id == usuario_actual.oficina_id)
+    elif usuario_actual is not None:
+        alcance = oficina_alcance(usuario_actual, oficina_id)
+        if alcance is not None:
+            query = query.filter(Credito.oficina_id == alcance)
     if asesor_id is not None:
         query = query.filter(Credito.asesor_id == asesor_id)
     if oficina_id is not None:

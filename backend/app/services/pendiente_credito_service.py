@@ -4,6 +4,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import String, cast, or_
 from sqlalchemy.orm import Session
 
+from app.core.alcance import oficina_alcance
 from app.db.models.credito import Credito
 from app.db.models.documento import Documento
 from app.db.models.pendiente_credito import PendienteCredito
@@ -138,10 +139,9 @@ def _pendientes_query(
     texto: str | None = None,
 ):
     query = db.query(PendienteCredito).join(Credito)
-    if usuario_actual.rol != "administrador":
-        query = query.filter(Credito.oficina_id == usuario_actual.oficina_id)
-    elif oficina_id is not None:
-        query = query.filter(Credito.oficina_id == oficina_id)
+    alcance = oficina_alcance(usuario_actual, oficina_id)
+    if alcance is not None:
+        query = query.filter(Credito.oficina_id == alcance)
     if credito_id is not None:
         query = query.filter(PendienteCredito.credito_id == credito_id)
     if estado is not None:

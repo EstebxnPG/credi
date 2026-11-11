@@ -1,6 +1,7 @@
 "use client";
 
-import { clearSession, readSession } from "@/lib/session";
+import { OFICINA_ACTIVA_HEADER, readOficinaActiva } from "@/lib/oficina-activa";
+import { clearSession, readSession, type SessionUser } from "@/lib/session";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
@@ -104,6 +105,21 @@ function normalizeApiError(detail: unknown, fallback: string) {
   return fallback;
 }
 
+function setAuthHeaders(headers: Headers, session: SessionUser | null) {
+  if (!session?.accessToken) {
+    return;
+  }
+
+  headers.set("Authorization", `Bearer ${session.accessToken}`);
+
+  // Solo el administrador usa el selector de oficina; para otros roles el
+  // backend ignora este header de todas formas.
+  const oficinaActiva = session.rol === "administrador" ? readOficinaActiva() : null;
+  if (oficinaActiva && !headers.has(OFICINA_ACTIVA_HEADER)) {
+    headers.set(OFICINA_ACTIVA_HEADER, String(oficinaActiva));
+  }
+}
+
 function redirectToLogin() {
   if (typeof window === "undefined") {
     return;
@@ -136,9 +152,7 @@ export async function apiFetchWithMeta<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  if (session?.accessToken) {
-    headers.set("Authorization", `Bearer ${session.accessToken}`);
-  }
+  setAuthHeaders(headers, session);
 
   const response = await fetch(`${getApiUrl()}${path}`, {
     ...init,
@@ -179,9 +193,7 @@ export async function apiDownload(path: string, init?: RequestInit): Promise<Blo
   const session = readSession();
   const headers = new Headers(init?.headers);
 
-  if (session?.accessToken) {
-    headers.set("Authorization", `Bearer ${session.accessToken}`);
-  }
+  setAuthHeaders(headers, session);
 
   const response = await fetch(`${getApiUrl()}${path}`, {
     ...init,
