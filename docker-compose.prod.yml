@@ -1,0 +1,21 @@
+# Override de producción (VPS). Se usa así:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Publica los servicios en la IP de Tailscale de la VPS, además de 127.0.0.1.
+services:
+  backend:
+    ports:
+      - "100.114.77.32:8000:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+    ports:
+      - "100.114.77.32:3000:3000"
+
+  superset:
+    volumes:
+      - /home/deploy/landing-crediconfiemos/data:/data/landing-crediconfiemos:ro
+    ports:
+      - "100.114.77.32:8088:8088"

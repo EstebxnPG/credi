@@ -22,3 +22,6 @@ FEATURE_FLAGS = {
 }
 
 TALISMAN_ENABLED = False
+
+# Permite conectar Superset a fuentes de archivo (p. ej. los datos del landing)
+PREVENT_UNSAFE_DB_CONNECTIONS = False

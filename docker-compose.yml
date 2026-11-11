@@ -19,9 +19,12 @@ services:
       timeout: 5s
       retries: 5
 
+  # MinIO no lo usa el backend (los documentos se guardan en ./backend/data/uploads).
+  # Solo arranca si se pide: docker compose --profile storage up -d minio
   minio:
     image: minio/minio:latest
     container_name: credi_minio
+    profiles: ["storage"]
     restart: unless-stopped
     env_file: .env
     environment:
