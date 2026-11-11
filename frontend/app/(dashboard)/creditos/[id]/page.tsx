@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 
 import { ApiError, apiDownload, apiFetch } from "@/lib/api";
+import { copiarTexto, filaExcelCredito } from "@/lib/credito-excel";
 import {
   formatCurrency,
   formatDate,
@@ -73,6 +74,9 @@ type Documento = {
 type Pensionado = {
   id: number;
   nombre_completo: string;
+  nombre?: string | null;
+  segundo_nombre?: string | null;
+  apellidos?: string | null;
   documento: string;
   telefono: string;
   celular: string | null;
@@ -213,6 +217,7 @@ export default function CreditoDetailPage() {
   const [refinanceOpportunity, setRefinanceOpportunity] = useState<Opportunity | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [copiaExcel, setCopiaExcel] = useState<"idle" | "ok" | "error">("idle");
   const [pendienteForm, setPendienteForm] = useState<PendienteForm>(emptyPendienteForm);
   const [pendienteError, setPendienteError] = useState<string | null>(null);
   const [savingPendiente, setSavingPendiente] = useState(false);
@@ -806,7 +811,27 @@ export default function CreditoDetailPage() {
       : [];
   const cooperativaActual = cooperativas.find((item) => item.id === credito.cooperativa_id);
   const oficinaActual = oficinas.find((item) => item.id === credito.oficina_id);
+  const pagaduriaActual = pagadurias.find((item) => item.id === credito.pagaduria_id);
   const canRefinance = isReadyToRefinance(refinanceOpportunity);
+
+  async function copiarParaExcel() {
+    if (!credito) return;
+    try {
+      // Las listas de la ficha solo traen activas; si la pagaduría o la
+      // cooperativa fue desactivada se consulta por id para no dejar la celda vacía.
+      const pagaduria =
+        pagaduriaActual?.nombre ??
+        (await apiFetch<Pagaduria>(`/api/v1/pagadurias/${credito.pagaduria_id}`).catch(() => null))?.nombre;
+      const cooperativa =
+        cooperativaActual?.nombre ??
+        (await apiFetch<Cooperativa>(`/api/v1/cooperativas/${credito.cooperativa_id}`).catch(() => null))?.nombre;
+      await copiarTexto(filaExcelCredito(credito, pensionado, pagaduria, cooperativa));
+      setCopiaExcel("ok");
+    } catch {
+      setCopiaExcel("error");
+    }
+    window.setTimeout(() => setCopiaExcel("idle"), 2500);
+  }
   const pensionadoInactive =
     pensionado?.is_active === false || credito.pensionado_is_active === false;
 
@@ -872,6 +897,30 @@ export default function CreditoDetailPage() {
             <div className="rounded-md border border-stone-800/10 bg-white/70 px-3 py-2 text-sm text-stone-700">
               Registrado {formatDate(credito.fecha_registro)}
             </div>
+            <button
+              type="button"
+              onClick={() => void copiarParaExcel()}
+              disabled={!pensionado}
+              title="Copia tipo, fecha, libranza, cliente, monto, meses, cédula, teléfonos, pagaduría y cooperativa para pegar en una fila del Excel"
+              className={[
+                "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg border px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50",
+                copiaExcel === "ok"
+                  ? "border-emerald-700/30 bg-emerald-50 text-emerald-800"
+                  : copiaExcel === "error"
+                    ? "border-red-500/30 bg-red-50 text-red-700"
+                    : "border-stone-800/15 bg-white text-stone-800 hover:bg-stone-50",
+              ].join(" ")}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4" aria-hidden="true">
+                <rect x="9" y="9" width="11" height="11" rx="2" />
+                <path d="M5 15V5a2 2 0 0 1 2-2h10" />
+              </svg>
+              {copiaExcel === "ok"
+                ? "¡Copiado! Pégalo en el Excel"
+                : copiaExcel === "error"
+                  ? "No se pudo copiar"
+                  : "Copiar para Excel"}
+            </button>
             {canRefinance ? (
               <Link
                 href={`/creditos?refinanciar=${credito.id}`}
