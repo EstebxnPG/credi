@@ -46,3 +46,6 @@ Thumbs.db
 /backend/data/outputs
 /backend/outputs
 /backend/outputs/prod_migration.env
+
+base_mas_reciente_crediconfiemos
+base_mas_reciente_multicreditos
