@@ -47,5 +47,11 @@ Thumbs.db
 /backend/outputs
 /backend/outputs/prod_migration.env
 
-base_mas_reciente_crediconfiemos
-base_mas_reciente_multicreditos
+# Bases de creditos (datos personales de pensionados). Nunca versionar.
+/base_mas_reciente_crediconfiemos.xlsx
+/base_mas_reciente_multicreditos.xlsx
+/backend/data/*.xlsx
+/backend/data/*.xls
+/backend/data/*.csv
+/base*.xlsx
+/BASE*.xlsx
