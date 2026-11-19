@@ -697,7 +697,7 @@ export default function ReportesPage() {
 
 const exportColumns = [
   ["tipo_credito","TIPO CREDITO"],["fecha_registro","FECHA_RAD"],["nro_libranza","No.Lib"],["pensionado","APELLIDOS Y NOMBRES DEL CLIENTE"],["monto","MONTO"],["meses","MESES"],["cedula","Cedula"],["telefono","TELEFONO"],["celular","CELULAR"],["pagaduria","PAGADURIA"],["cooperativa","COOPERATIVA"],["cedula_asesor","Cedula_Asesor"],["direccion","DIRECCION"],["barrio","BARRIO"],
-  ["correo","Correo"],["credito_id","ID credito"],["estado","Estado"],["asesor","Asesor"],["oficina","Oficina"],["monto_solicitado","Monto solicitado"],["monto_aprobado","Monto aprobado"],["plazo","Plazo"],
+  ["correo","Correo"],["credito_id","ID credito"],["estado","Estado"],["asesor","Asesor"],["oficina","Oficina"],["monto_solicitado","Monto solicitado"],["monto_aprobado","Monto aprobado"],["plazo","Plazo solicitado"],["plazo_aprobado","Plazo aprobado"],
 ] as const;
 const defaultExportColumns = exportColumns.slice(0,14).map(([key])=>key);
 

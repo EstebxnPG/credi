@@ -33,6 +33,8 @@ type Credito = {
   monto_solicitado: number;
   monto_aprobado: number | null;
   plazo: number;
+  plazo_aprobado: number | null;
+  plazo_vigente?: number | null;
   estado: string;
   situacion_credito: string;
   motivo_finalizacion: string | null;
@@ -138,6 +140,7 @@ type EditForm = {
   monto_solicitado: string;
   monto_aprobado: string;
   plazo: string;
+  plazo_aprobado: string;
   valor_cuota: string;
   nro_libranza: string;
   tipo_credito: string;
@@ -153,6 +156,7 @@ type EstadoForm = {
   estado_nuevo: string;
   observaciones: string;
   monto_aprobado: string;
+  plazo_aprobado: string;
   valor_cuota: string;
   fecha_desembolso: string;
   fecha_fin_estimada: string;
@@ -180,6 +184,7 @@ const emptyEstadoForm: EstadoForm = {
   estado_nuevo: "",
   observaciones: "",
   monto_aprobado: "",
+  plazo_aprobado: "",
   valor_cuota: "",
   fecha_desembolso: "",
   fecha_fin_estimada: "",
@@ -336,6 +341,7 @@ export default function CreditoDetailPage() {
       monto_solicitado: String(credito.monto_solicitado),
       monto_aprobado: credito.monto_aprobado ? String(credito.monto_aprobado) : "",
       plazo: String(credito.plazo),
+      plazo_aprobado: String(credito.plazo_aprobado ?? credito.plazo),
       valor_cuota: credito.valor_cuota ? String(credito.valor_cuota) : "",
       nro_libranza: credito.nro_libranza ?? "",
       tipo_credito: credito.tipo_credito ?? "NUEVO",
@@ -396,6 +402,7 @@ export default function CreditoDetailPage() {
               monto_solicitado: parseMoneyInput(editForm.monto_solicitado),
               monto_aprobado: parseNullableMoneyInput(editForm.monto_aprobado),
               plazo: Number(editForm.plazo),
+              plazo_aprobado: Number(editForm.plazo_aprobado),
               valor_cuota: parseNullableMoneyInput(editForm.valor_cuota),
               nro_libranza: nullableText(editForm.nro_libranza),
               tipo_credito: editForm.tipo_credito,
@@ -593,6 +600,10 @@ export default function CreditoDetailPage() {
           monto_aprobado:
             estadoForm.estado_nuevo === "Aprobado"
               ? parseMoneyInput(estadoForm.monto_aprobado)
+              : null,
+          plazo_aprobado:
+            estadoForm.estado_nuevo === "Aprobado" && estadoForm.plazo_aprobado
+              ? Number(estadoForm.plazo_aprobado)
               : null,
           valor_cuota: parseNullableMoneyInput(estadoForm.valor_cuota),
           fecha_desembolso: nullableText(estadoForm.fecha_desembolso),
@@ -1060,6 +1071,10 @@ export default function CreditoDetailPage() {
                         value === "Aprobado"
                           ? String(credito.monto_aprobado ?? credito.monto_solicitado)
                           : current.monto_aprobado,
+                      plazo_aprobado:
+                        value === "Aprobado"
+                          ? String(credito.plazo_aprobado ?? credito.plazo)
+                          : current.plazo_aprobado,
                       valor_cuota:
                         value === "Aprobado"
                           ? String(credito.valor_cuota ?? "")
@@ -1073,7 +1088,7 @@ export default function CreditoDetailPage() {
                           ? credito.fecha_fin_estimada ??
                             addMonthsToIsoDate(
                               credito.fecha_desembolso ?? current.fecha_desembolso,
-                              credito.plazo,
+                              credito.plazo_aprobado ?? credito.plazo,
                             )
                           : current.fecha_fin_estimada,
                       motivo_finalizacion:
@@ -1097,6 +1112,27 @@ export default function CreditoDetailPage() {
 
               {estadoForm.estado_nuevo === "Aprobado" ? (
                 <div className="grid gap-3 sm:grid-cols-2">
+                  <Field
+                    label="Plazo aprobado (meses)"
+                    hint={`Solicitado: ${credito.plazo} meses`}
+                    type="number"
+                    min={1}
+                    value={estadoForm.plazo_aprobado}
+                    onChange={(value) =>
+                      setEstadoForm((current) => {
+                        const plazo = Number(value);
+                        return {
+                          ...current,
+                          plazo_aprobado: value,
+                          fecha_fin_estimada:
+                            current.fecha_desembolso && plazo > 0
+                              ? addMonthsToIsoDate(current.fecha_desembolso, plazo)
+                              : current.fecha_fin_estimada,
+                        };
+                      })
+                    }
+                    required
+                  />
                   <MoneyField label="Valor cuota" value={estadoForm.valor_cuota} onChange={(value) => setEstadoForm((current) => ({ ...current, valor_cuota: value }))} />
                   <Field
                     label="Fecha desembolso"
@@ -1107,7 +1143,10 @@ export default function CreditoDetailPage() {
                         ...current,
                         fecha_desembolso: value,
                         fecha_fin_estimada: value
-                          ? addMonthsToIsoDate(value, credito.plazo)
+                          ? addMonthsToIsoDate(
+                              value,
+                              Number(current.plazo_aprobado) || credito.plazo,
+                            )
                           : "",
                       }))
                     }
@@ -1193,7 +1232,11 @@ export default function CreditoDetailPage() {
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <Detail label="Solicitado" value={formatCurrency(credito.monto_solicitado)} />
             <Detail label="Aprobado" value={formatCurrency(credito.monto_aprobado)} />
-            <Detail label="Plazo" value={`${credito.plazo} meses`} />
+            <Detail label="Plazo solicitado" value={`${credito.plazo} meses`} />
+            <Detail
+              label="Plazo aprobado"
+              value={credito.plazo_aprobado ? `${credito.plazo_aprobado} meses` : "Sin aprobar"}
+            />
             <Detail label="Cuota" value={formatCurrency(credito.valor_cuota)} />
             <Detail label="Cooperativa" value={cooperativaActual?.nombre ?? "Sin cooperativa"} />
             {cooperativaActual?.simulador_url ? <a href={cooperativaActual.simulador_url} target="_blank" rel="noopener noreferrer" className="self-end pb-3 text-sm font-semibold text-teal-700 hover:underline">Abrir simuladora ↗</a> : null}
@@ -1550,7 +1593,10 @@ function EditCreditoModal({
           ) : null}
           <MoneyField label="Monto solicitado" value={form.monto_solicitado} onChange={(value) => updateField("monto_solicitado", value)} required />
           <MoneyField label="Monto aprobado" value={form.monto_aprobado} onChange={(value) => updateField("monto_aprobado", value)} />
-          <Field label="Plazo" type="number" value={form.plazo} onChange={(value) => updateField("plazo", value)} required />
+          <Field label="Plazo solicitado" type="number" value={form.plazo} onChange={(value) => updateField("plazo", value)} required />
+          {isApprovedEdit ? (
+            <Field label="Plazo aprobado" type="number" min={1} hint="Si tiene desembolso, la fecha fin se recalcula sola" value={form.plazo_aprobado} onChange={(value) => updateField("plazo_aprobado", value)} required />
+          ) : null}
           <MoneyField label="Valor cuota" value={form.valor_cuota} onChange={(value) => updateField("valor_cuota", value)} />
           <Field label="Nro libranza" value={form.nro_libranza} onChange={(value) => updateField("nro_libranza", value)} />
           <SelectField
@@ -1686,6 +1732,8 @@ function Field({
   type = "text",
   required = false,
   name,
+  hint,
+  min,
 }: {
   label: string;
   value: string;
@@ -1693,6 +1741,8 @@ function Field({
   type?: string;
   required?: boolean;
   name?: string;
+  hint?: string;
+  min?: number;
 }) {
   return (
     <label className="block text-sm font-medium text-stone-700">
@@ -1702,9 +1752,11 @@ function Field({
         type={type}
         name={name}
         value={value}
+        min={min}
         onChange={(event) => onChange(event.target.value)}
         required={required}
       />
+      {hint ? <span className="mt-1 block text-xs font-normal text-stone-500">{hint}</span> : null}
     </label>
   );
 }

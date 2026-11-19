@@ -12,7 +12,7 @@ from sqlalchemy.orm import joinedload
 
 from app.core.alcance import oficina_alcance
 from app.db.models.cooperativa import Cooperativa, CooperativaRefinanciacionRegla
-from app.db.models.credito import Credito
+from app.db.models.credito import Credito, plazo_vigente_de
 from app.db.models.historial_credito import HistorialCredito
 from app.db.models.oficina import Oficina
 from app.db.models.pagaduria import Pagaduria
@@ -42,6 +42,7 @@ CAMPOS_CORRECCION_APROBADO = {
     "monto_solicitado",
     "monto_aprobado",
     "plazo",
+    "plazo_aprobado",
     "valor_cuota",
     "cooperativa_id",
     "tipo_credito",
@@ -436,12 +437,14 @@ def _validar_tipo_credito(
         )
 
 
-def _validar_regla_refinanciacion_configurada(credito: Credito) -> None:
+def _validar_regla_refinanciacion_configurada(
+    credito: Credito, accion: str = "aprobar"
+) -> None:
     regla = next(
         (
             regla
             for regla in credito.cooperativa.reglas_refinanciacion
-            if regla.plazo_minimo <= credito.plazo <= regla.plazo_maximo
+            if regla.plazo_minimo <= plazo_vigente_de(credito) <= regla.plazo_maximo
         ),
         None,
     )
@@ -449,8 +452,8 @@ def _validar_regla_refinanciacion_configurada(credito: Credito) -> None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
-                "No se puede aprobar: la cooperativa no tiene regla de refinanciacion "
-                f"para plazo {credito.plazo} meses"
+                f"No se puede {accion}: la cooperativa no tiene regla de refinanciacion "
+                f"para plazo {plazo_vigente_de(credito)} meses"
             ),
         )
 
@@ -656,7 +659,7 @@ def listar_creditos(
                 Credito.documentos_pendientes.ilike(term),
                 cast(Credito.monto_solicitado, String).ilike(term),
                 cast(Credito.monto_aprobado, String).ilike(term),
-                cast(Credito.plazo, String).ilike(term),
+                cast(Credito.plazo_vigente, String).ilike(term),
                 Pensionado.nombre.ilike(term),
                 Pensionado.segundo_nombre.ilike(term),
                 Pensionado.apellidos.ilike(term),
@@ -742,7 +745,7 @@ def contar_creditos(
                 Credito.documentos_pendientes.ilike(term),
                 cast(Credito.monto_solicitado, String).ilike(term),
                 cast(Credito.monto_aprobado, String).ilike(term),
-                cast(Credito.plazo, String).ilike(term),
+                cast(Credito.plazo_vigente, String).ilike(term),
                 Pensionado.nombre.ilike(term),
                 Pensionado.segundo_nombre.ilike(term),
                 Pensionado.apellidos.ilike(term),
@@ -799,8 +802,8 @@ def _filtrar_por_refinanciacion(query_db: Session, query, refinanciacion: str | 
         .join(
             CooperativaRefinanciacionRegla,
             (CooperativaRefinanciacionRegla.cooperativa_id == Credito.cooperativa_id)
-            & (CooperativaRefinanciacionRegla.plazo_minimo <= Credito.plazo)
-            & (CooperativaRefinanciacionRegla.plazo_maximo >= Credito.plazo),
+            & (CooperativaRefinanciacionRegla.plazo_minimo <= Credito.plazo_vigente)
+            & (CooperativaRefinanciacionRegla.plazo_maximo >= Credito.plazo_vigente),
         )
         .outerjoin(aprobacion_subquery, aprobacion_subquery.c.credito_id == Credito.id)
         .filter(
@@ -999,8 +1002,30 @@ def actualizar_credito(
         plazo=plazo,
     )
 
+    if "plazo_aprobado" in cambios:
+        if credito.estado != "Aprobado":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="El plazo aprobado solo se puede editar en creditos aprobados",
+            )
+        if cambios["plazo_aprobado"] is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="El plazo aprobado no puede quedar vacio",
+            )
+        if credito.fecha_desembolso and cambios["plazo_aprobado"] != credito.plazo_aprobado:
+            valores_antes["fecha_fin_estimada"] = credito.fecha_fin_estimada
+            cambios["fecha_fin_estimada"] = _sumar_meses_credito(
+                credito.fecha_desembolso, cambios["plazo_aprobado"]
+            )
+
     for campo, valor in cambios.items():
         setattr(credito, campo, valor)
+
+    if "plazo_aprobado" in cambios:
+        _validar_regla_refinanciacion_configurada(credito, accion="guardar el plazo aprobado")
+        if credito.situacion_credito in {"NORMAL", "PENDIENTE_CIERRE"}:
+            credito.situacion_credito = _situacion_al_reabrir_cierre(credito)
 
     registrar_log(
         db=db,
@@ -1172,7 +1197,9 @@ def cambiar_estado(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="fecha_fin_estimada es obligatoria cuando el estado es Aprobado",
                 )
-            _validar_fecha_fin_por_plazo(data.fecha_desembolso, data.fecha_fin_estimada, credito.plazo)
+            plazo_aprobado = data.plazo_aprobado or credito.plazo
+            _validar_fecha_fin_por_plazo(data.fecha_desembolso, data.fecha_fin_estimada, plazo_aprobado)
+            credito.plazo_aprobado = plazo_aprobado
         _validar_regla_refinanciacion_configurada(credito)
 
     if estado_nuevo == "Finalizado" and credito.estado != "Aprobado":
@@ -1235,6 +1262,7 @@ def cambiar_estado(
             "estado": estado_nuevo,
             "motivo_finalizacion": data.motivo_finalizacion,
             "monto_aprobado": data.monto_aprobado,
+            "plazo_aprobado": getattr(credito, "plazo_aprobado", None),
             "valor_cuota": data.valor_cuota,
             "fecha_desembolso": data.fecha_desembolso,
             "fecha_fin_estimada": data.fecha_fin_estimada,

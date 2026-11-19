@@ -67,7 +67,8 @@ from app.db.session import SessionLocal
 from app.db.models.oficina import Oficina
 from app.db.models.usuario import Usuario
 from app.db.models.pensionado import Pensionado, PensionadoOficina
-from app.db.models.cooperativa import Cooperativa
+from app.db.models.cooperativa import Cooperativa, CooperativaRefinanciacionRegla
+from app.db.models.pendiente_credito import PendienteCredito
 from app.db.models.pagaduria import Pagaduria
 from app.db.models.credito import Credito
 from app.db.models.notificacion import Notificacion, NotificacionLectura
@@ -148,6 +149,18 @@ def upsert_pagaduria():
     return item
 
 cooperativa = upsert_cooperativa()
+
+regla = db.query(CooperativaRefinanciacionRegla).filter(
+    CooperativaRefinanciacionRegla.cooperativa_id == cooperativa.id
+).first()
+if not regla:
+    regla = CooperativaRefinanciacionRegla(cooperativa_id=cooperativa.id)
+    db.add(regla)
+regla.plazo_minimo = 6
+regla.plazo_maximo = 84
+regla.tipo_liberacion = "meses"
+regla.meses_para_refinanciar = 12
+regla.porcentaje_credito = None
 pagaduria = upsert_pagaduria()
 
 def upsert_pensionado(documento, nombre, oficina_id):
@@ -195,6 +208,7 @@ def upsert_credito(nro_libranza, pensionado, asesor, oficina_id, estado="Prospec
     item.monto_solicitado = 2500000
     item.monto_aprobado = 2500000 if estado == "Aprobado" else None
     item.plazo = 24
+    item.plazo_aprobado = 24 if estado == "Aprobado" else None
     item.estado = estado
     item.valor_cuota = 125000 if estado == "Aprobado" else None
     item.fecha_desembolso = date(2026, 1, 15) if estado == "Aprobado" else None
@@ -208,6 +222,11 @@ def upsert_credito(nro_libranza, pensionado, asesor, oficina_id, estado="Prospec
 
 upsert_credito("E2E-LIB-001", pensionado_main, asesora, 1)
 upsert_credito("E2E-LIB-002", pensionado_other, admin, 2)
+# Credito listo para aprobar: se reinicia en cada corrida para probar el plazo aprobado.
+credito_aprobar = upsert_credito("E2E-LIB-003", pensionado_main, admin, 1, estado="Enviado a cooperativa")
+credito_aprobar.situacion_credito = "NORMAL"
+credito_aprobar.motivo_finalizacion = None
+db.query(PendienteCredito).filter(PendienteCredito.credito_id == credito_aprobar.id).delete(synchronize_session=False)
 
 def upsert_notification(clave, oficina_id, titulo, mensaje, responsable_id=None):
     item = db.query(Notificacion).filter(Notificacion.clave == clave).first()

@@ -285,6 +285,96 @@ class CreditosTests(unittest.TestCase):
                 12,
             )
 
+    def _credito_enviado_a_cooperativa(self, plazo=24):
+        return SimpleNamespace(
+            id=10,
+            estado="Enviado a cooperativa",
+            plazo=plazo,
+            plazo_aprobado=None,
+            monto_aprobado=None,
+            monto_solicitado=5000,
+            valor_cuota=None,
+            fecha_desembolso=None,
+            fecha_fin_estimada=None,
+            motivo_finalizacion=None,
+            situacion_credito="NORMAL",
+            fecha_reactivacion=None,
+            observacion_situacion=None,
+            tiene_documentos_pendientes=False,
+            cooperativa=SimpleNamespace(
+                reglas_refinanciacion=[
+                    SimpleNamespace(plazo_minimo=1, plazo_maximo=120, meses_para_refinanciar=6)
+                ]
+            ),
+        )
+
+    def _aprobar(self, credito, data):
+        with patch(
+            "app.services.credito_service._obtener_credito_operable_activo",
+            return_value=credito,
+        ), patch(
+            "app.services.credito_service.credito_tiene_pendientes_abiertos",
+            return_value=False,
+        ), patch("app.services.credito_service._registrar_historial"), patch(
+            "app.services.credito_service.registrar_log"
+        ), patch("app.services.refinanciacion_service.listar_creditos_elegibles"):
+            return cambiar_estado(MagicMock(), 10, data, SimpleNamespace(id=1))
+
+    def test_aprobar_con_plazo_menor_al_solicitado_guarda_ambos(self):
+        credito = self._credito_enviado_a_cooperativa(plazo=24)
+        data = CreditoCambioEstado(
+            estado_nuevo="Aprobado",
+            monto_aprobado=4000,
+            plazo_aprobado=18,
+            fecha_desembolso=date(2026, 1, 15),
+            fecha_fin_estimada=date(2027, 7, 15),
+        )
+
+        resultado = self._aprobar(credito, data)
+
+        self.assertEqual(resultado.plazo, 24)
+        self.assertEqual(resultado.plazo_aprobado, 18)
+        self.assertEqual(resultado.fecha_fin_estimada, date(2027, 7, 15))
+
+    def test_aprobar_valida_fecha_fin_contra_plazo_aprobado(self):
+        credito = self._credito_enviado_a_cooperativa(plazo=24)
+        data = CreditoCambioEstado(
+            estado_nuevo="Aprobado",
+            monto_aprobado=4000,
+            plazo_aprobado=18,
+            fecha_desembolso=date(2026, 1, 15),
+            fecha_fin_estimada=date(2028, 1, 15),  # 24 meses: ya no coincide
+        )
+
+        with self.assertRaises(HTTPException):
+            self._aprobar(credito, data)
+
+    def test_aprobar_sin_plazo_aprobado_usa_el_solicitado(self):
+        credito = self._credito_enviado_a_cooperativa(plazo=24)
+        data = CreditoCambioEstado(
+            estado_nuevo="Aprobado",
+            monto_aprobado=4000,
+            fecha_desembolso=date(2026, 1, 15),
+            fecha_fin_estimada=date(2028, 1, 15),
+        )
+
+        resultado = self._aprobar(credito, data)
+
+        self.assertEqual(resultado.plazo_aprobado, 24)
+
+    def test_credito_aprobado_permite_corregir_plazo_aprobado(self):
+        _validar_campos_editables(
+            SimpleNamespace(estado="Aprobado"),
+            {"plazo_aprobado": 18},
+        )
+
+    def test_plazo_vigente_prefiere_el_aprobado(self):
+        from app.db.models.credito import plazo_vigente_de
+
+        self.assertEqual(plazo_vigente_de(SimpleNamespace(plazo=24, plazo_aprobado=18)), 18)
+        self.assertEqual(plazo_vigente_de(SimpleNamespace(plazo=24, plazo_aprobado=None)), 24)
+        self.assertEqual(plazo_vigente_de(SimpleNamespace(plazo=24)), 24)
+
     def test_aprobar_exige_regla_refinanciacion_para_plazo(self):
         credito = SimpleNamespace(
             plazo=24,

@@ -46,7 +46,7 @@ COLUMNS = {
             c.monto_aprobado if c.monto_aprobado is not None else c.monto_solicitado
         ),
     ),
-    "meses": ("MESES", lambda c: c.plazo),
+    "meses": ("MESES", lambda c: c.plazo_vigente),
     "cedula": ("Cedula", lambda c: c.pensionado.documento),
     "telefono": ("TELEFONO", lambda c: c.pensionado.telefono),
     "correo": ("Correo", lambda c: c.pensionado.correo),
@@ -65,7 +65,8 @@ COLUMNS = {
         "Monto aprobado",
         lambda c: float(c.monto_aprobado) if c.monto_aprobado is not None else None,
     ),
-    "plazo": ("Plazo", lambda c: c.plazo),
+    "plazo": ("Plazo solicitado", lambda c: c.plazo),
+    "plazo_aprobado": ("Plazo aprobado", lambda c: c.plazo_aprobado),
 }
 
 

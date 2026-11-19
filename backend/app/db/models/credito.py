@@ -1,5 +1,7 @@
 from datetime import date, datetime
 from sqlalchemy import String, Integer, Numeric, Date, DateTime, ForeignKey, Text, text
+from sqlalchemy import func
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 from app.db.mixins import TimestampMixin, SoftDeleteMixin
@@ -20,7 +22,9 @@ class Credito(Base, TimestampMixin, SoftDeleteMixin):
     entidad_financiera_origen: Mapped[str | None] = mapped_column(String(150))
     monto_solicitado: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
     monto_aprobado: Mapped[float | None] = mapped_column(Numeric(12, 2))
+    # plazo = plazo solicitado; plazo_aprobado = el que definio la cooperativa al aprobar.
     plazo: Mapped[int] = mapped_column(Integer, nullable=False)
+    plazo_aprobado: Mapped[int | None] = mapped_column(Integer)
     estado: Mapped[str] = mapped_column(String(30), nullable=False, default="Prospecto")
     situacion_credito: Mapped[str] = mapped_column(String(30), nullable=False, default="NORMAL")
     motivo_finalizacion: Mapped[str | None] = mapped_column(String(50))
@@ -47,6 +51,15 @@ class Credito(Base, TimestampMixin, SoftDeleteMixin):
     refinanciaciones: Mapped[list["Refinanciacion"]] = relationship(back_populates="credito")
     credito_refinanciado: Mapped["Credito | None"] = relationship(remote_side=[id])
 
+    @hybrid_property
+    def plazo_vigente(self) -> int:
+        """Plazo con el que realmente corre el credito (aprobado si existe, si no el solicitado)."""
+        return plazo_vigente_de(self)
+
+    @plazo_vigente.expression
+    def plazo_vigente(cls):
+        return func.coalesce(cls.plazo_aprobado, cls.plazo)
+
     @property
     def asesor_nombre(self) -> str | None:
         return self.asesor.nombre if self.asesor else None
@@ -70,3 +83,8 @@ class Credito(Base, TimestampMixin, SoftDeleteMixin):
     @property
     def pagaduria_nombre(self) -> str | None:
         return self.pagaduria.nombre if self.pagaduria else None
+
+
+def plazo_vigente_de(credito) -> int:
+    """Plazo aprobado si existe; si no, el solicitado. Tolera objetos sin plazo_aprobado."""
+    return getattr(credito, "plazo_aprobado", None) or credito.plazo

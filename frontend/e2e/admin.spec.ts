@@ -154,4 +154,60 @@ test.describe("admin", () => {
     }
     await expectNoClientErrors(page);
   });
+
+  test("aprueba con plazo menor al solicitado y luego corrige el plazo aprobado", async ({ page }) => {
+    test.setTimeout(60_000);
+    // E2E-LIB-003 se reinicia en global-setup: Enviado a cooperativa, plazo solicitado 24.
+    await page.goto("/creditos");
+    await page.getByPlaceholder(/Buscar por credito/i).fill("E2E-LIB-003");
+    await expect(page.getByText("Mostrando 1 de 1")).toHaveCount(2);
+    const fila = page.locator('a[href^="/creditos/"]').first();
+    await expect(fila).toBeVisible();
+    await fila.click();
+    await expect(page.getByText("Estado actual: Enviado a cooperativa")).toBeVisible();
+
+    const estadoForm = page.locator("form").filter({ has: page.getByRole("button", { name: "Cambiar estado" }) });
+    await estadoForm.getByLabel("Nuevo estado").selectOption("Aprobado");
+
+    const plazoAprobado = estadoForm.getByLabel("Plazo aprobado (meses)");
+    await expect(plazoAprobado).toHaveValue("24");
+    await expect(estadoForm.getByText("Solicitado: 24 meses")).toBeVisible();
+
+    await estadoForm.getByLabel("Monto aprobado").fill("2000000");
+    await plazoAprobado.fill("18");
+    await estadoForm.getByLabel("Fecha desembolso").fill("2026-01-15");
+    // La fecha fin sale del plazo aprobado (18), no del solicitado (24).
+    await expect(estadoForm.getByLabel("Fecha fin estimada")).toHaveValue("2027-07-15");
+
+    await plazoAprobado.fill("20");
+    await expect(estadoForm.getByLabel("Fecha fin estimada")).toHaveValue("2027-09-15");
+    await plazoAprobado.fill("18");
+    await expect(estadoForm.getByLabel("Fecha fin estimada")).toHaveValue("2027-07-15");
+
+    await estadoForm.getByRole("button", { name: "Cambiar estado" }).click();
+    // Aprobar recalcula la elegibilidad de refinanciacion de toda la cartera: puede tardar.
+    await expect(page.getByText("Estado actual: Aprobado")).toBeVisible({ timeout: 30_000 });
+
+    const datos = page.locator("article").filter({ has: page.getByRole("heading", { name: "Datos del credito" }) });
+    await expect(datos.getByText("24 meses")).toBeVisible();
+    await expect(datos.getByText("18 meses")).toBeVisible();
+
+    // Correccion posterior: la cooperativa termino dando 12 meses.
+    await page.getByRole("button", { name: "Editar", exact: true }).click();
+    const modal = page.locator("form").filter({ has: page.getByRole("button", { name: "Guardar cambios" }) });
+    await expect(modal.getByLabel("Plazo solicitado")).toHaveValue("24");
+    await expect(modal.getByLabel("Plazo aprobado")).toHaveValue("18");
+
+    // Un plazo sin regla de refinanciacion se rechaza con mensaje claro.
+    await modal.getByLabel("Plazo aprobado").fill("100");
+    await modal.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(page.getByText(/No se puede guardar el plazo aprobado/)).toBeVisible();
+
+    await modal.getByLabel("Plazo aprobado").fill("12");
+    await modal.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(modal).toHaveCount(0);
+    await expect(datos.getByText("12 meses")).toBeVisible();
+    await expect(datos.getByText("24 meses")).toBeVisible();
+    await expectNoClientErrors(page);
+  });
 });

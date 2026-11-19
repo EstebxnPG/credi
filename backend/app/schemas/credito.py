@@ -133,6 +133,7 @@ class CreditoUpdate(BaseModel):
     monto_solicitado: Optional[float] = None
     monto_aprobado: Optional[float] = None
     plazo: Optional[int] = None
+    plazo_aprobado: Optional[int] = None
     valor_cuota: Optional[float] = None
     nro_libranza: Optional[str] = None
     tipo_credito: Optional[str] = None
@@ -166,7 +167,7 @@ class CreditoUpdate(BaseModel):
             raise ValueError("El valor de la cuota no puede ser negativo")
         return v
 
-    @field_validator("plazo")
+    @field_validator("plazo", "plazo_aprobado")
     @classmethod
     def plazo_positivo(cls, v):
         if v is not None and v <= 0:
@@ -282,6 +283,7 @@ class CreditoCambioEstado(BaseModel):
 
     # Campos solo relevantes al aprobar
     monto_aprobado: Optional[float] = None
+    plazo_aprobado: Optional[int] = None
     valor_cuota: Optional[float] = None
     fecha_desembolso: Optional[date] = None
     fecha_fin_estimada: Optional[date] = None
@@ -318,6 +320,8 @@ class CreditoCambioEstado(BaseModel):
                 )
         if self.monto_aprobado is not None and self.monto_aprobado <= 0:
             raise ValueError("monto_aprobado debe ser mayor a 0")
+        if self.plazo_aprobado is not None and self.plazo_aprobado <= 0:
+            raise ValueError("plazo_aprobado debe ser mayor a 0")
         return self
 
 
@@ -342,6 +346,8 @@ class CreditoRead(BaseModel):
     monto_solicitado: float
     monto_aprobado: Optional[float]
     plazo: int
+    plazo_aprobado: Optional[int] = None
+    plazo_vigente: Optional[int] = None
     estado: str
     situacion_credito: str = "NORMAL"
     motivo_finalizacion: Optional[str]

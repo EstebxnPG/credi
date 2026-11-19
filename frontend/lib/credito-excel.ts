@@ -17,6 +17,7 @@ export type CreditoExcelData = {
   nro_libranza: string | null;
   monto_solicitado: number;
   plazo: number;
+  plazo_aprobado?: number | null;
 };
 
 export type PensionadoExcelData = {
@@ -76,7 +77,8 @@ export function filaExcelCredito(
     pensionado ? apellidosYNombres(pensionado) : "",
     // Número sin puntos ni símbolo para que Excel lo tome como valor.
     Math.round(Number(credito.monto_solicitado) || 0),
-    credito.plazo,
+    // Plazo vigente (aprobado si existe), igual que la columna MESES del export.
+    credito.plazo_aprobado ?? credito.plazo,
     pensionado?.documento,
     pensionado?.telefono,
     pensionado?.celular,

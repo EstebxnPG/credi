@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.alcance import oficina_alcance
 from app.db.models.cooperativa import Cooperativa, CooperativaRefinanciacionRegla
-from app.db.models.credito import Credito
+from app.db.models.credito import Credito, plazo_vigente_de
 from app.db.models.historial_credito import HistorialCredito
 from app.db.models.pensionado import Pensionado
 from app.db.models.refinanciacion import Refinanciacion, OportunidadRefinanciacion, HistorialOportunidadRefinanciacion
@@ -187,7 +187,7 @@ def _regla_refinanciacion_para_credito(credito: Credito):
         (
             regla
             for regla in credito.cooperativa.reglas_refinanciacion
-            if regla.plazo_minimo <= credito.plazo <= regla.plazo_maximo
+            if regla.plazo_minimo <= plazo_vigente_de(credito) <= regla.plazo_maximo
         ),
         None,
     )
@@ -205,11 +205,13 @@ def _criterio_refinanciacion(
 
     meses_transcurridos = _meses_desde(fecha_base)
     tipo_liberacion = getattr(regla, "tipo_liberacion", "meses") or "meses"
-    porcentaje_avance = round((meses_transcurridos / credito.plazo) * 100, 2) if credito.plazo else 0
+    porcentaje_avance = (
+        round((meses_transcurridos / plazo_vigente_de(credito)) * 100, 2) if plazo_vigente_de(credito) else 0
+    )
 
     if tipo_liberacion == "porcentaje":
         porcentaje_requerido = float(regla.porcentaje_credito or 0)
-        meses_requeridos = _mes_requerido_por_porcentaje(credito.plazo, porcentaje_requerido)
+        meses_requeridos = _mes_requerido_por_porcentaje(plazo_vigente_de(credito), porcentaje_requerido)
         disponible_desde = _sumar_meses(fecha_base, meses_requeridos - 1)
         return {
             "fecha_base": fecha_base,
@@ -394,7 +396,7 @@ def listar_creditos_elegibles(
                     "cooperativa_nombre": credito.cooperativa.nombre if credito.cooperativa else None,
                     "simulador_url": credito.cooperativa.simulador_url if credito.cooperativa else None,
                     "monto_aprobado": credito.monto_aprobado,
-                    "plazo": credito.plazo,
+                    "plazo": plazo_vigente_de(credito),
                     "fecha_base": criterio["fecha_base"],
                     "disponible_desde": criterio["disponible_desde"] or _today(),
                     "meses_transcurridos": criterio["meses_transcurridos"],
@@ -514,7 +516,7 @@ def obtener_credito_elegible(
         "cooperativa_nombre": credito.cooperativa.nombre if credito.cooperativa else None,
         "simulador_url": credito.cooperativa.simulador_url if credito.cooperativa else None,
         "monto_aprobado": credito.monto_aprobado,
-        "plazo": credito.plazo,
+        "plazo": plazo_vigente_de(credito),
         "fecha_base": criterio["fecha_base"],
         "disponible_desde": criterio["disponible_desde"] or _today(),
         "meses_transcurridos": criterio["meses_transcurridos"],
@@ -607,7 +609,7 @@ def listar_creditos_elegibles_paginados(
     meses_por_porcentaje_expr = cast(
         func.greatest(
             func.ceil(
-                Credito.plazo * CooperativaRefinanciacionRegla.porcentaje_credito / 100
+                Credito.plazo_vigente * CooperativaRefinanciacionRegla.porcentaje_credito / 100
             )
             - 1,
             0,
@@ -632,8 +634,8 @@ def listar_creditos_elegibles_paginados(
         .join(
             CooperativaRefinanciacionRegla,
             (CooperativaRefinanciacionRegla.cooperativa_id == Credito.cooperativa_id)
-            & (CooperativaRefinanciacionRegla.plazo_minimo <= Credito.plazo)
-            & (CooperativaRefinanciacionRegla.plazo_maximo >= Credito.plazo),
+            & (CooperativaRefinanciacionRegla.plazo_minimo <= Credito.plazo_vigente)
+            & (CooperativaRefinanciacionRegla.plazo_maximo >= Credito.plazo_vigente),
         )
         .outerjoin(aprobacion_subquery, aprobacion_subquery.c.credito_id == Credito.id)
         .join(Credito.pensionado)
@@ -1054,7 +1056,7 @@ def _oportunidad_to_elegible_item(
         "cooperativa_nombre": credito.cooperativa.nombre if credito.cooperativa else None,
         "simulador_url": credito.cooperativa.simulador_url if credito.cooperativa else None,
         "monto_aprobado": credito.monto_aprobado,
-        "plazo": credito.plazo,
+        "plazo": plazo_vigente_de(credito),
         "fecha_base": criterio["fecha_base"],
         "disponible_desde": criterio["disponible_desde"] or _today(),
         "meses_transcurridos": criterio["meses_transcurridos"],
