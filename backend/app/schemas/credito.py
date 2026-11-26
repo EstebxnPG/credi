@@ -1,6 +1,14 @@
-from pydantic import BaseModel, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from typing import Optional
 from datetime import date, datetime
+
+# Limites que impone la base de datos: Numeric(12, 2) y columnas de texto acotadas.
+# Validarlos aqui evita errores 500 y deja un mensaje claro.
+MONTO_MAXIMO = 9_999_999_999.99
+PLAZO_MAXIMO = 600
+
+Monto = Field(default=None, le=MONTO_MAXIMO)
+Plazo = Field(default=None, le=PLAZO_MAXIMO)
 
 # Estados válidos definidos en el SRS
 ESTADOS_VALIDOS = {
@@ -88,11 +96,11 @@ class CreditoCreate(BaseModel):
     cooperativa_id: int
     credito_refinanciado_id: Optional[int] = None
     pagaduria_id: int
-    monto_solicitado: float
-    plazo: int
-    nro_libranza: Optional[str] = None
+    monto_solicitado: float = Field(le=MONTO_MAXIMO)
+    plazo: int = Field(le=PLAZO_MAXIMO)
+    nro_libranza: Optional[str] = Field(default=None, max_length=50)
     tipo_credito: str = "NUEVO"
-    entidad_financiera_origen: Optional[str] = None
+    entidad_financiera_origen: Optional[str] = Field(default=None, max_length=150)
     observaciones: Optional[str] = None
     tiene_documentos_pendientes: bool = False
     documentos_pendientes: Optional[str] = None
@@ -133,15 +141,15 @@ class CreditoUpdate(BaseModel):
     """
     El servicio valida cuales campos son modificables segun el estado del credito.
     """
-    monto_solicitado: Optional[float] = None
-    monto_aprobado: Optional[float] = None
-    plazo: Optional[int] = None
-    plazo_aprobado: Optional[int] = None
-    valor_cuota: Optional[float] = None
-    nro_libranza: Optional[str] = None
+    monto_solicitado: Optional[float] = Monto
+    monto_aprobado: Optional[float] = Monto
+    plazo: Optional[int] = Plazo
+    plazo_aprobado: Optional[int] = Plazo
+    valor_cuota: Optional[float] = Monto
+    nro_libranza: Optional[str] = Field(default=None, max_length=50)
     tipo_credito: Optional[str] = None
     motivo_finalizacion: Optional[str] = None
-    entidad_financiera_origen: Optional[str] = None
+    entidad_financiera_origen: Optional[str] = Field(default=None, max_length=150)
     observaciones: Optional[str] = None
     pagaduria_id: Optional[int] = None
     cooperativa_id: Optional[int] = None
@@ -285,9 +293,9 @@ class CreditoCambioEstado(BaseModel):
     motivo_finalizacion: Optional[str] = None
 
     # Campos solo relevantes al aprobar
-    monto_aprobado: Optional[float] = None
-    plazo_aprobado: Optional[int] = None
-    valor_cuota: Optional[float] = None
+    monto_aprobado: Optional[float] = Monto
+    plazo_aprobado: Optional[int] = Plazo
+    valor_cuota: Optional[float] = Monto
     fecha_desembolso: Optional[date] = None
     fecha_fin_estimada: Optional[date] = None
 

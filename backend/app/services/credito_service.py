@@ -108,7 +108,7 @@ def _validar_alcance_lectura_credito(db: Session, credito: Credito, usuario_actu
         return
     raise HTTPException(
         status_code=status.HTTP_404_NOT_FOUND,
-        detail=f"CrÃ©dito con id {credito.id} no encontrado",
+        detail=f"Crédito con id {credito.id} no encontrado",
     )
 
 
@@ -129,7 +129,7 @@ def _obtener_credito_operable_activo(db: Session, credito_id: int, usuario_actua
     if not credito.is_active:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"CrÃ©dito con id {credito_id} no encontrado",
+            detail=f"Crédito con id {credito_id} no encontrado",
         )
     return credito
 
@@ -309,6 +309,25 @@ def _validar_reglas_credito(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=errores,
+        )
+
+
+def _validar_monto_aprobado_contra_cooperativa(
+    db: Session, cooperativa_id: int, monto_aprobado: float | None
+) -> None:
+    """El aprobado no puede superar el maximo de la cooperativa: casi siempre es un
+    error de digitacion (por ejemplo 600.000.000 en vez de 6.000.000)."""
+    if monto_aprobado is None:
+        return
+    cooperativa = _get_cooperativa_activa_or_404(db, cooperativa_id)
+    if float(monto_aprobado) > float(cooperativa.monto_maximo):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"Monto aprobado ${float(monto_aprobado):,.0f} superior al maximo "
+                f"${float(cooperativa.monto_maximo):,.0f} de la cooperativa. "
+                "Revisa que este bien digitado"
+            ),
         )
 
 
@@ -839,7 +858,7 @@ def obtener_historial_credito(
     if not credito.is_active:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"CrÃ©dito con id {credito_id} no encontrado",
+            detail=f"Crédito con id {credito_id} no encontrado",
         )
     historial = (
         db.query(HistorialCredito)
@@ -1016,6 +1035,16 @@ def actualizar_credito(
         plazo=plazo,
     )
 
+    if (
+        cambios.get("monto_aprobado") is not None
+        and (
+            credito.monto_aprobado is None
+            or float(cambios["monto_aprobado"]) != float(credito.monto_aprobado)
+            or cooperativa_id != credito.cooperativa_id
+        )
+    ):
+        _validar_monto_aprobado_contra_cooperativa(db, cooperativa_id, cambios["monto_aprobado"])
+
     if "plazo_aprobado" in cambios:
         if credito.estado != "Aprobado":
             raise HTTPException(
@@ -1069,7 +1098,7 @@ def actualizar_observaciones_credito(
     if not credito.is_active:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"CrÃ©dito con id {credito_id} no encontrado",
+            detail=f"Crédito con id {credito_id} no encontrado",
         )
 
     observaciones = data.observaciones
@@ -1213,6 +1242,7 @@ def cambiar_estado(
                 )
             plazo_aprobado = data.plazo_aprobado or credito.plazo
             _validar_fecha_fin_por_plazo(data.fecha_desembolso, data.fecha_fin_estimada, plazo_aprobado)
+            _validar_monto_aprobado_contra_cooperativa(db, credito.cooperativa_id, data.monto_aprobado)
             credito.plazo_aprobado = plazo_aprobado
         _validar_regla_refinanciacion_configurada(credito)
 

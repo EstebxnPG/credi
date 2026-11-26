@@ -146,6 +146,7 @@ class CreditosTests(unittest.TestCase):
             estado="Enviado a cooperativa",
             plazo=12,
             tiene_documentos_pendientes=False,
+            cooperativa_id=1,
             cooperativa=SimpleNamespace(
                 reglas_refinanciacion=[
                     SimpleNamespace(plazo_minimo=1, plazo_maximo=120, meses_para_refinanciar=6)
@@ -301,6 +302,7 @@ class CreditosTests(unittest.TestCase):
             fecha_reactivacion=None,
             observacion_situacion=None,
             tiene_documentos_pendientes=False,
+            cooperativa_id=1,
             cooperativa=SimpleNamespace(
                 reglas_refinanciacion=[
                     SimpleNamespace(plazo_minimo=1, plazo_maximo=120, meses_para_refinanciar=6)
@@ -315,6 +317,9 @@ class CreditosTests(unittest.TestCase):
         ), patch(
             "app.services.credito_service.credito_tiene_pendientes_abiertos",
             return_value=False,
+        ), patch(
+            "app.services.credito_service._get_cooperativa_activa_or_404",
+            return_value=SimpleNamespace(monto_maximo=50_000_000),
         ), patch("app.services.credito_service._registrar_historial"), patch(
             "app.services.credito_service.registrar_log"
         ), patch("app.services.refinanciacion_service.listar_creditos_elegibles"):
@@ -471,6 +476,7 @@ class EditarRefinanciacionAprobadaTests(unittest.TestCase):
             plazo_aprobado=84,
             tiene_documentos_pendientes=False,
             documentos_pendientes=None,
+            observaciones=None,
         )
 
     def _actualizar(self, credito, payload):
@@ -481,7 +487,8 @@ class EditarRefinanciacionAprobadaTests(unittest.TestCase):
             "app.services.credito_service._obtener_credito_operable_activo",
             return_value=credito,
         ), patch(
-            "app.services.credito_service._get_cooperativa_activa_or_404"
+            "app.services.credito_service._get_cooperativa_activa_or_404",
+            return_value=SimpleNamespace(monto_maximo=50_000_000),
         ), patch(
             "app.services.credito_service._validar_reglas_credito"
         ), patch(
@@ -505,6 +512,24 @@ class EditarRefinanciacionAprobadaTests(unittest.TestCase):
         self.assertEqual(credito.monto_aprobado, 6_000_000)
         self.assertEqual(credito.credito_refinanciado_id, 10)
         validar_tipo.assert_not_called()
+
+    def test_rechaza_monto_aprobado_sobre_el_maximo_de_la_cooperativa(self):
+        credito = self._credito_refinanciacion_aprobada()
+        credito.monto_aprobado = 6_000_000
+
+        with self.assertRaises(HTTPException) as ctx:
+            self._actualizar(credito, {"monto_aprobado": 600_000_000})
+
+        self.assertEqual(ctx.exception.status_code, 400)
+        self.assertEqual(credito.monto_aprobado, 6_000_000)
+
+    def test_no_revalida_monto_aprobado_que_no_cambia(self):
+        # Creditos antiguos aprobados por encima de un maximo actual siguen siendo editables.
+        credito = self._credito_refinanciacion_aprobada()
+
+        self._actualizar(credito, {"monto_aprobado": 600_000_000, "observaciones": "nota"})
+
+        self.assertEqual(credito.observaciones, "nota")
 
     def test_no_permite_cambiar_tipo_y_perder_el_vinculo(self):
         credito = self._credito_refinanciacion_aprobada()
@@ -546,4 +571,67 @@ class EstadoVisadoTests(unittest.TestCase):
                 # Efectos posteriores (notificaciones, refresh) dependen de la BD real.
                 pass
 
+        self.assertEqual(credito.estado, "Visado")
+
+
+class LimitesEntradaCreditoTests(unittest.TestCase):
+    """Valores fuera de los limites de la BD deben dar 422, no un 500."""
+
+    def test_rechaza_montos_plazos_y_textos_fuera_de_rango(self):
+        from pydantic import ValidationError
+
+        from app.schemas.credito import CreditoUpdate
+
+        for campo, valor in [
+            ("monto_solicitado", 10**13),
+            ("monto_aprobado", 10**13),
+            ("valor_cuota", 10**13),
+            ("plazo", 10**10),
+            ("plazo_aprobado", 10**10),
+            ("nro_libranza", "x" * 51),
+            ("entidad_financiera_origen", "x" * 151),
+        ]:
+            with self.assertRaises(ValidationError, msg=campo):
+                CreditoUpdate(**{campo: valor})
+
+    def test_acepta_monto_alto_dentro_del_limite(self):
+        from app.schemas.credito import CreditoUpdate
+
+        self.assertEqual(CreditoUpdate(monto_aprobado=600_000_000).monto_aprobado, 600_000_000)
+
+    def test_cambio_estado_rechaza_monto_aprobado_fuera_de_rango(self):
+        from pydantic import ValidationError
+
+        with self.assertRaises(ValidationError):
+            CreditoCambioEstado(estado_nuevo="Aprobado", monto_aprobado=10**13)
+
+
+class AprobarMontoSobreMaximoTests(unittest.TestCase):
+    def test_no_aprueba_por_encima_del_maximo_de_la_cooperativa(self):
+        credito = SimpleNamespace(
+            id=10, estado="Visado", plazo=24, plazo_aprobado=None, cooperativa_id=1,
+            tiene_documentos_pendientes=False,
+        )
+        with patch(
+            "app.services.credito_service._obtener_credito_operable_activo", return_value=credito
+        ), patch(
+            "app.services.credito_service.credito_tiene_pendientes_abiertos", return_value=False
+        ), patch(
+            "app.services.credito_service._get_cooperativa_activa_or_404",
+            return_value=SimpleNamespace(monto_maximo=50_000_000),
+        ):
+            with self.assertRaises(HTTPException) as ctx:
+                cambiar_estado(
+                    MagicMock(),
+                    10,
+                    CreditoCambioEstado(
+                        estado_nuevo="Aprobado",
+                        monto_aprobado=600_000_000,
+                        fecha_desembolso=date(2026, 11, 1),
+                        fecha_fin_estimada=date(2028, 11, 1),
+                    ),
+                    SimpleNamespace(id=1),
+                )
+
+        self.assertEqual(ctx.exception.status_code, 400)
         self.assertEqual(credito.estado, "Visado")
