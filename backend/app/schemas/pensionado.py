@@ -163,7 +163,15 @@ class PensionadoRead(PensionadoBase):
     model_config = {"from_attributes": True}  # permite leer desde modelo SQLAlchemy
 
 
+class PensionadoLookupResumen(BaseModel):
+    """Datos minimos de un pensionado que la oficina aun no tiene vinculado."""
+    id: int
+    documento: str
+    nombre_completo: str
+
+
 class PensionadoLookup(BaseModel):
     exists: bool
     linked_to_current_office: bool = False
-    pensionado: Optional[PensionadoRead] = None
+    # Completo si ya esta vinculado a la oficina; si no, solo el resumen (sin contacto).
+    pensionado: Optional[PensionadoRead | PensionadoLookupResumen] = None

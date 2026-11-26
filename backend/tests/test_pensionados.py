@@ -57,3 +57,27 @@ class PensionadosTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LookupPensionadoNoVinculadoTests(unittest.TestCase):
+    def test_no_expone_datos_de_contacto_de_pensionado_de_otra_oficina(self):
+        from app.schemas.pensionado import PensionadoLookup
+        from app.services.pensionado_service import PensionadoService
+
+        pensionado = SimpleNamespace(
+            id=9, documento="880001002", nombre_completo="BETA E2E", is_active=True,
+            celular="3005550101", telefono="6015550101", correo="x@y.co", direccion="Calle 1",
+        )
+        service = PensionadoService.__new__(PensionadoService)
+        service.repo = MagicMock()
+        service.repo.get_by_documento.return_value = pensionado
+        service.repo.esta_vinculado.return_value = False
+
+        resultado = PensionadoLookup.model_validate(
+            service.buscar_por_documento("880001002", SimpleNamespace(rol="asesora", oficina_id=1))
+        ).model_dump()
+
+        self.assertEqual(
+            resultado["pensionado"],
+            {"id": 9, "documento": "880001002", "nombre_completo": "BETA E2E"},
+        )

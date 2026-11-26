@@ -46,9 +46,21 @@ class PensionadoService:
             if usuario.rol == "administrador"
             else self.repo.esta_vinculado(pensionado.id, usuario.oficina_id)
         )
+        if not vinculado:
+            # Antes de vincularlo, la oficina solo necesita confirmar quien es:
+            # no se exponen telefono, correo, direccion ni fecha de nacimiento.
+            return {
+                "exists": True,
+                "linked_to_current_office": False,
+                "pensionado": {
+                    "id": pensionado.id,
+                    "documento": pensionado.documento,
+                    "nombre_completo": pensionado.nombre_completo,
+                },
+            }
         return {
             "exists": True,
-            "linked_to_current_office": vinculado,
+            "linked_to_current_office": True,
             "pensionado": pensionado,
         }
 

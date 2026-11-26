@@ -98,10 +98,11 @@ type Oficina = {
   is_active: boolean;
 };
 
+// Si el pensionado no esta vinculado a la oficina, el back solo envia id, documento y nombre.
 type PensionadoLookup = {
   exists: boolean;
   linked_to_current_office: boolean;
-  pensionado: Pensionado | null;
+  pensionado: Pick<Pensionado, "id" | "documento" | "nombre_completo"> | null;
 };
 
 type CreditoFormValues = {
