@@ -185,6 +185,7 @@ const estadosCredito = [
   "Enviado a cooperativa",
   "Devuelto por correccion",
   "Reenviado",
+  "Visado",
   "Aprobado",
   "Rechazado",
   "Finalizado",

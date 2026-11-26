@@ -198,10 +198,11 @@ const emptySituacionForm: SituacionForm = {
 };
 
 const transitionsByStatus: Record<string, string[]> = {
-  Prospecto: ["Enviado a cooperativa"],
-  "Enviado a cooperativa": ["Devuelto por correccion", "Aprobado", "Rechazado"],
-  "Devuelto por correccion": ["Reenviado"],
-  Reenviado: ["Devuelto por correccion", "Aprobado", "Rechazado"],
+  Prospecto: ["Enviado a cooperativa", "Visado"],
+  "Enviado a cooperativa": ["Visado", "Devuelto por correccion", "Aprobado", "Rechazado"],
+  "Devuelto por correccion": ["Reenviado", "Visado"],
+  Reenviado: ["Visado", "Devuelto por correccion", "Aprobado", "Rechazado"],
+  Visado: ["Devuelto por correccion", "Aprobado", "Rechazado"],
   Aprobado: ["Finalizado"],
   Rechazado: [],
   Finalizado: [],

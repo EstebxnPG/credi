@@ -270,7 +270,7 @@ export default function PensionadoDetailPage() {
 
   const resumen = useMemo(() => {
     const activos = creditos.filter((credito) =>
-      ["prospecto", "enviado a cooperativa", "devuelto por correccion", "reenviado", "aprobado"].includes(
+      ["prospecto", "enviado a cooperativa", "devuelto por correccion", "reenviado", "visado", "aprobado"].includes(
         normalizeText(credito.estado),
       ),
     );

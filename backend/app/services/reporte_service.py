@@ -22,6 +22,7 @@ ESTADOS_ACTIVOS = {
     "Enviado a cooperativa",
     "Devuelto por corrección",
     "Reenviado",
+    "Visado",
     "Aprobado",
 }
 ESTADOS_APROBACION_EXITOSA = {"Aprobado", "Finalizado"}

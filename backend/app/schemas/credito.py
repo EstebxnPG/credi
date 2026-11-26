@@ -8,6 +8,7 @@ ESTADOS_VALIDOS = {
     "Enviado a cooperativa",
     "Devuelto por corrección",
     "Reenviado",
+    "Visado",
     "Aprobado",
     "Rechazado",
     "Finalizado",
@@ -67,10 +68,12 @@ def normalizar_tipo_credito(value: str | None) -> str | None:
 
 # Transiciones permitidas: desde → {hacia donde puede ir}
 TRANSICIONES_VALIDAS: dict[str, set[str]] = {
-    "Prospecto":              {"Enviado a cooperativa"},
-    "Enviado a cooperativa":  {"Devuelto por corrección", "Aprobado", "Rechazado"},
-    "Devuelto por corrección":{"Reenviado"},
-    "Reenviado":              {"Devuelto por corrección", "Aprobado", "Rechazado"},
+    "Prospecto":              {"Enviado a cooperativa", "Visado"},
+    "Enviado a cooperativa":  {"Visado", "Devuelto por corrección", "Aprobado", "Rechazado"},
+    "Devuelto por corrección":{"Reenviado", "Visado"},
+    "Reenviado":              {"Visado", "Devuelto por corrección", "Aprobado", "Rechazado"},
+    # Visado: la cooperativa esta visando el credito, paso previo a la decision.
+    "Visado":                 {"Devuelto por corrección", "Aprobado", "Rechazado"},
     "Aprobado":               {"Finalizado"},
     "Rechazado":              set(),   # estado final
     "Finalizado":             {"Aprobado"},   # correccion controlada de cierre

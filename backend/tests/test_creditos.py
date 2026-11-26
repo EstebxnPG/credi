@@ -514,3 +514,36 @@ class EditarRefinanciacionAprobadaTests(unittest.TestCase):
 
         self.assertEqual(ctx.exception.status_code, 400)
         self.assertEqual(credito.credito_refinanciado_id, 10)
+
+
+class EstadoVisadoTests(unittest.TestCase):
+    def test_visado_es_previo_a_la_decision(self):
+        from app.schemas.credito import ESTADOS_VALIDOS, TRANSICIONES_VALIDAS
+
+        self.assertIn("Visado", ESTADOS_VALIDOS)
+        for origen in ("Prospecto", "Enviado a cooperativa", "Devuelto por corrección", "Reenviado"):
+            self.assertIn("Visado", TRANSICIONES_VALIDAS[origen], origen)
+        self.assertEqual(
+            TRANSICIONES_VALIDAS["Visado"],
+            {"Devuelto por corrección", "Aprobado", "Rechazado"},
+        )
+
+    def test_cambiar_estado_a_visado_desde_enviado(self):
+        credito = SimpleNamespace(id=7, estado="Enviado a cooperativa")
+        with patch(
+            "app.services.credito_service._obtener_credito_operable_activo",
+            return_value=credito,
+        ), patch("app.services.credito_service._registrar_historial"), patch(
+            "app.services.credito_service.registrar_log"
+        ):
+            try:
+                cambiar_estado(
+                    MagicMock(), 7, CreditoCambioEstado(estado_nuevo="Visado"), SimpleNamespace(id=1)
+                )
+            except HTTPException as exc:  # pragma: no cover - falla explicita
+                self.fail(f"No deberia rechazar la transicion: {exc.detail}")
+            except Exception:
+                # Efectos posteriores (notificaciones, refresh) dependen de la BD real.
+                pass
+
+        self.assertEqual(credito.estado, "Visado")

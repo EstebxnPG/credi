@@ -716,7 +716,7 @@ def contar_creditos(
         query = query.filter(Credito.oficina_id == oficina_id)
     if estado is not None:
         if estado == "Devuelto por correccion":
-            estado = "Devuelto por correcciÃ³n"
+            estado = "Devuelto por corrección"
         query = query.filter(Credito.estado == estado)
     if situacion_credito is not None:
         situacion_credito = situacion_credito.strip().upper()

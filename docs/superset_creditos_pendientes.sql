@@ -1,6 +1,6 @@
 -- Dataset de Superset: creditos pendientes por resolver.
 -- Pendiente = cualquier estado distinto de Aprobado, Rechazado o Finalizado:
---   Prospecto, Enviado a cooperativa, Devuelto por corrección, Reenviado.
+--   Prospecto, Enviado a cooperativa, Devuelto por corrección, Reenviado, Visado.
 -- Una fila por credito. Solo lectura; pegar en SQL Lab y guardar como dataset.
 SELECT
     o.nombre                                   AS oficina,
