@@ -58,7 +58,7 @@ async function writeStorageState(baseURL: string, user: typeof ADMIN, outputPath
 async function globalSetup(config: FullConfig) {
   const baseURL = config.projects[0].use.baseURL as string;
   await waitForHttp(`${baseURL}/login`);
-  await waitForHttp("http://localhost:8000/health");
+  await waitForHttp(`${process.env.E2E_API_URL ?? "http://localhost:8000"}/health`);
 
   dockerExecPython(`
 from datetime import datetime, timezone

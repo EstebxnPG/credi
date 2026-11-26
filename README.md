@@ -117,6 +117,23 @@ npm run dev
 npm run build
 ```
 
+### Tests
+
+With the stack running (`docker compose up -d`):
+
+```bash
+# Backend unit tests
+docker exec credi_backend python -m pytest tests -q
+
+# End-to-end UI tests (seeds E2E users and data in the local database)
+cd frontend && npx playwright test
+
+# Security / QA checks against the live API (run the e2e suite first: it uses its seed data)
+python scripts/qa_api_seguridad.py
+```
+
+If ports 3000/8000 are taken, set `E2E_BASE_URL`, `E2E_API_URL` and `QA_API_URL` to the ports you use.
+
 ## API Overview
 
 Main API modules:
