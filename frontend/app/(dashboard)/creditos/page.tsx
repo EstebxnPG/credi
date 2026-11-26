@@ -13,6 +13,7 @@ import {
   parseMoneyInput,
   sanitizeMoneyInput,
 } from "@/lib/format";
+import { montoParaListado } from "@/lib/credito-monto";
 import { readSession, readSessionUserId } from "@/lib/session";
 
 type Credito = {
@@ -33,6 +34,7 @@ type Credito = {
   monto_solicitado: number;
   monto_aprobado: number | null;
   plazo: number;
+  plazo_aprobado: number | null;
   estado: string;
   situacion_credito: string;
   motivo_finalizacion: string | null;
@@ -1078,7 +1080,7 @@ export default function CreditosPage() {
             <span>Cooperativa</span>
             <span>Tipo</span>
             <span>Estado</span>
-            <span>Solicitado</span>
+            <span>Monto</span>
             <button
               type="button"
               className="w-fit text-left uppercase tracking-[0.16em] text-stone-500 transition hover:text-teal-700"
@@ -1160,12 +1162,7 @@ export default function CreditosPage() {
                       fechaReactivacion={credito.fecha_reactivacion}
                     />
                   </span>
-                  <span className="font-medium text-stone-800">
-                    {formatCurrency(credito.monto_solicitado)}
-                    <span className="mt-1 block text-xs font-normal text-stone-500">
-                      {credito.plazo} meses
-                    </span>
-                  </span>
+                  <MontoCredito credito={credito} />
                   <span className="text-stone-700">
                     {formatDate(credito.fecha_registro)}
                     <PendingSummary
@@ -1893,6 +1890,32 @@ function SelectField({
         ))}
       </select>
     </label>
+  );
+}
+
+function MontoCredito({ credito }: { credito: Credito }) {
+  const monto = montoParaListado(credito);
+  return (
+    <span className="font-medium text-stone-800">
+      <span
+        className={monto.desvioSospechoso ? "rounded bg-amber-100 px-1 text-amber-900" : undefined}
+        title={
+          monto.desvioSospechoso
+            ? "El valor aprobado es muy distinto al solicitado: revisa que este bien digitado"
+            : undefined
+        }
+      >
+        {formatCurrency(monto.monto)}
+      </span>
+      <span className="mt-1 block text-xs font-normal text-stone-500">
+        {monto.esAprobado ? "Aprobado" : "Solicitado"} · {monto.plazo} meses
+      </span>
+      {monto.esAprobado ? (
+        <span className="block text-xs font-normal text-stone-500">
+          Solicitado: {formatCurrency(monto.solicitado)}
+        </span>
+      ) : null}
+    </span>
   );
 }
 

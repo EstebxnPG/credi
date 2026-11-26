@@ -6,6 +6,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
 import { ApiError, apiFetch } from "@/lib/api";
 import { formatCurrency, formatDate, formatDateTime } from "@/lib/format";
+import { montoParaListado } from "@/lib/credito-monto";
 import { readSession } from "@/lib/session";
 
 type Pensionado = {
@@ -31,6 +32,7 @@ type Credito = {
   monto_solicitado: number;
   monto_aprobado: number | null;
   plazo: number;
+  plazo_aprobado: number | null;
   estado: string;
   cooperativa_id: number;
   cooperativa_nombre: string | null;
@@ -280,6 +282,10 @@ export default function PensionadoDetailPage() {
         (total, credito) => total + Number(credito.monto_solicitado),
         0,
       ),
+      montoAprobado: creditos.reduce((total, credito) => {
+        const monto = montoParaListado(credito);
+        return monto.esAprobado ? total + monto.monto : total;
+      }, 0),
     };
   }, [creditos, seguimientos]);
 
@@ -519,6 +525,9 @@ export default function PensionadoDetailPage() {
             <Metric label="Seguimientos" value={String(resumen.seguimientos)} />
             <Metric label="Solicitado" value={formatCurrency(resumen.montoSolicitado)} />
           </div>
+          <p className="mt-2 text-xs text-stone-500">
+            Aprobado en creditos aprobados o finalizados: {formatCurrency(resumen.montoAprobado)}
+          </p>
 
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <Detail label="Nombre" value={pensionado.nombre} />
@@ -659,7 +668,7 @@ function CreditosList({
         <span>Estado</span>
         <span>Cooperativa</span>
         <span>Nro libranza</span>
-        <span>Solicitado</span>
+        <span>Monto</span>
         <span>Plazo (meses)</span>
         <span>Registro</span>
         <span className="text-right">Acciones</span>
@@ -697,10 +706,8 @@ function CreditosList({
               <span className="min-w-0 truncate text-stone-700">
                 {credito.nro_libranza ?? "Sin registrar"}
               </span>
-              <span className="font-medium text-stone-800">
-                {formatCurrency(credito.monto_solicitado)}
-              </span>
-              <span className="text-stone-700">{credito.plazo} meses</span>
+              <MontoCredito credito={credito} />
+              <span className="text-stone-700">{montoParaListado(credito).plazo} meses</span>
               <span className="text-stone-700">
                 {formatDate(credito.fecha_registro)}
                 <PendingSummary
@@ -1312,5 +1319,28 @@ function StateMessage({
     >
       {text}
     </div>
+  );
+}
+
+function MontoCredito({ credito }: { credito: Credito }) {
+  const monto = montoParaListado(credito);
+  return (
+    <span className="font-medium text-stone-800">
+      <span
+        className={monto.desvioSospechoso ? "rounded bg-amber-100 px-1 text-amber-900" : undefined}
+        title={
+          monto.desvioSospechoso
+            ? "El valor aprobado es muy distinto al solicitado: revisa que este bien digitado"
+            : undefined
+        }
+      >
+        {formatCurrency(monto.monto)}
+      </span>
+      {monto.esAprobado ? (
+        <span className="block text-xs font-normal text-stone-500">
+          Solicitado: {formatCurrency(monto.solicitado)}
+        </span>
+      ) : null}
+    </span>
   );
 }
