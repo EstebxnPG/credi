@@ -451,3 +451,66 @@ class CreditosTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EditarRefinanciacionAprobadaTests(unittest.TestCase):
+    """Un credito aprobado que refinancio a otro (ya Finalizado) debe seguir siendo editable."""
+
+    def _credito_refinanciacion_aprobada(self):
+        return SimpleNamespace(
+            id=20,
+            estado="Aprobado",
+            pensionado_id=5,
+            cooperativa_id=1,
+            tipo_credito="REFINANCIACION",
+            credito_refinanciado_id=10,
+            entidad_financiera_origen=None,
+            monto_solicitado=6_000_000,
+            monto_aprobado=600_000_000,
+            plazo=84,
+            plazo_aprobado=84,
+            tiene_documentos_pendientes=False,
+            documentos_pendientes=None,
+        )
+
+    def _actualizar(self, credito, payload):
+        from app.schemas.credito import CreditoUpdate
+        from app.services.credito_service import actualizar_credito
+
+        with patch(
+            "app.services.credito_service._obtener_credito_operable_activo",
+            return_value=credito,
+        ), patch(
+            "app.services.credito_service._get_cooperativa_activa_or_404"
+        ), patch(
+            "app.services.credito_service._validar_reglas_credito"
+        ), patch(
+            "app.services.credito_service._validar_tipo_credito"
+        ) as validar_tipo, patch(
+            "app.services.credito_service.registrar_log"
+        ), patch(
+            "app.services.notificacion_service.sincronizar_documentos_credito"
+        ):
+            actualizar_credito(MagicMock(), credito.id, CreditoUpdate(**payload), SimpleNamespace(id=1))
+        return validar_tipo
+
+    def test_corrige_monto_sin_exigir_credito_anterior_aprobado(self):
+        credito = self._credito_refinanciacion_aprobada()
+
+        validar_tipo = self._actualizar(
+            credito,
+            {"monto_aprobado": 6_000_000, "tipo_credito": "REFINANCIACION", "cooperativa_id": 1},
+        )
+
+        self.assertEqual(credito.monto_aprobado, 6_000_000)
+        self.assertEqual(credito.credito_refinanciado_id, 10)
+        validar_tipo.assert_not_called()
+
+    def test_no_permite_cambiar_tipo_y_perder_el_vinculo(self):
+        credito = self._credito_refinanciacion_aprobada()
+
+        with self.assertRaises(HTTPException) as ctx:
+            self._actualizar(credito, {"tipo_credito": "NUEVO"})
+
+        self.assertEqual(ctx.exception.status_code, 400)
+        self.assertEqual(credito.credito_refinanciado_id, 10)

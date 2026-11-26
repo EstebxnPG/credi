@@ -1432,12 +1432,16 @@ function CreditoModal({
   const isApprovedEdit = !isCreate && normalizeText(credito?.estado ?? "") === "aprobado";
   const selectedAsesor = asesores.find((asesor) => String(asesor.id) === form.asesor_id);
   const selectedCooperativa = cooperativaById.get(Number(form.cooperativa_id));
+  // El credito ya vinculado se incluye aunque ya no este Aprobado (al refinanciarse queda Finalizado).
   const creditosRefinanciables = creditos.filter(
     (item) =>
-      isCreditoRefinanciable(item) &&
+      (isCreditoRefinanciable(item) || item.id === credito?.credito_refinanciado_id) &&
       String(item.pensionado_id) === form.pensionado_id &&
       item.id !== credito?.id,
   );
+  // En un credito aprobado el vinculo de refinanciacion no se edita: se muestra de solo lectura.
+  const vinculoRefinanciacionBloqueado = isApprovedEdit && Boolean(credito?.credito_refinanciado_id);
+  const creditoVinculado = creditos.find((item) => item.id === credito?.credito_refinanciado_id);
 
   function updateField(field: keyof FormValues, value: string | boolean) {
     if (field === "tipo_credito") {
@@ -1592,17 +1596,21 @@ function CreditoModal({
             value={form.nro_libranza}
             onChange={(value) => updateField("nro_libranza", value)}
           />
-          <SelectField
-            label="Tipo de credito"
-            value={form.tipo_credito}
-            onChange={(value) => updateField("tipo_credito", value)}
-            options={[
-              { value: "NUEVO", label: "NUEVO" },
-              { value: "REFINANCIACION", label: "REFINANCIACION" },
-              { value: "COMPRA CARTERA", label: "COMPRA CARTERA" },
-            ]}
-            required
-          />
+          {vinculoRefinanciacionBloqueado ? (
+            <ReadOnlyField label="Tipo de credito" value={form.tipo_credito} />
+          ) : (
+            <SelectField
+              label="Tipo de credito"
+              value={form.tipo_credito}
+              onChange={(value) => updateField("tipo_credito", value)}
+              options={[
+                { value: "NUEVO", label: "NUEVO" },
+                { value: "REFINANCIACION", label: "REFINANCIACION" },
+                { value: "COMPRA CARTERA", label: "COMPRA CARTERA" },
+              ]}
+              required
+            />
+          )}
           {!isCreate ? (
             <SelectField
               label="Motivo finalizacion"
@@ -1619,7 +1627,16 @@ function CreditoModal({
               ]}
             />
           ) : null}
-          {form.tipo_credito === "REFINANCIACION" ? (
+          {vinculoRefinanciacionBloqueado ? (
+            <ReadOnlyField
+              label="Credito que refinancia"
+              value={`#${credito?.credito_refinanciado_id}${
+                creditoVinculado
+                  ? ` - ${formatCurrency(creditoVinculado.monto_aprobado ?? creditoVinculado.monto_solicitado)} (${creditoVinculado.estado})`
+                  : ""
+              }`}
+            />
+          ) : form.tipo_credito === "REFINANCIACION" && !isApprovedEdit ? (
             <SelectField
               label="Credito que refinancia"
               value={form.credito_refinanciado_id}
@@ -1876,6 +1893,15 @@ function SelectField({
         ))}
       </select>
     </label>
+  );
+}
+
+function ReadOnlyField({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="block text-sm font-medium text-stone-700">
+      <span>{label}</span>
+      <p className="input-base mt-2 bg-stone-100 text-stone-600">{value}</p>
+    </div>
   );
 }
 

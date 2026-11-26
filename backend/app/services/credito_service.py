@@ -960,6 +960,20 @@ def actualizar_credito(
         or "entidad_financiera_origen" in cambios
     ):
         tipo_credito = cambios.get("tipo_credito", credito.tipo_credito)
+        if (
+            credito.estado == "Aprobado"
+            and credito.credito_refinanciado_id
+            and tipo_credito != "REFINANCIACION"
+        ):
+            # Cambiar el tipo borraria en silencio el vinculo con el credito anterior,
+            # que ya quedo finalizado por esta refinanciacion.
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "Este credito aprobado refinancia al credito "
+                    f"#{credito.credito_refinanciado_id}; no se puede cambiar su tipo"
+                ),
+            )
         if tipo_credito == "NUEVO":
             cambios["credito_refinanciado_id"] = None
             cambios["entidad_financiera_origen"] = None
